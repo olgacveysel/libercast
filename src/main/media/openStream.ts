@@ -169,6 +169,7 @@ export async function openStream(request: StreamRequest): Promise<OpenResult> {
         url: provider.url,
         alternates: provider.alternates,
         isLive: provider.isLive,
+        playlistId: candidate.channelId === -1 ? null : getChannel(candidate.channelId)?.playlistId ?? null,
         frugal: settings.singleConnection,
         userAgent: provider.userAgent,
         referrer: provider.referrer,

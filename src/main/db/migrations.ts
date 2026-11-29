@@ -598,6 +598,34 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_channels_group
         ON channels(kind, hidden, group_key, playlist_sort, id, playlist_id, name_folded);
     `
+  },
+  {
+    version: 17,
+    name: 'connection-limit',
+    up: `
+      -- How many connections the provider says the account may hold at once.
+      --
+      -- It arrives free with the authentication every sync already performs,
+      -- and until now it was read once in Settings and thrown away. Keeping it
+      -- lets the app answer a question it could not answer before: whether
+      -- starting a recording will cost the user the picture they are watching.
+      --
+      -- Zero means unknown, which is the honest default and what plenty of
+      -- panels report. Nothing may treat zero as a limit of none.
+      ALTER TABLE playlists ADD COLUMN max_connections INTEGER NOT NULL DEFAULT 0;
+    `
+  },
+  {
+    version: 18,
+    name: 'recording-warning',
+    up: `
+      -- Something the user should know about a recording that is otherwise
+      -- fine. Separate from "error", which means the recording did not happen:
+      -- a recording that contends with playback for the account's one
+      -- connection still records, it just costs the viewer their picture, and
+      -- reporting that as a failure would be a lie in the other direction.
+      ALTER TABLE recordings ADD COLUMN warning TEXT;
+    `
   }
 ]
 

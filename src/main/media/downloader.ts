@@ -13,10 +13,12 @@ import { getEpisode } from '@main/db/repo/vod'
 import { buildHeaders } from '@main/util/http'
 import { createLogger, errorMessage } from '@main/util/logger'
 import { resolveProviderStream } from './resolve'
+import { connections } from './connections'
 
 const log = createLogger('downloader')
 
 export type DownloadListener = (download: Download) => void
+export type DownloadRemovedListener = (id: number) => void
 
 /** Progress is written to the UI at most this often, not per chunk. */
 const PROGRESS_INTERVAL_MS = 700
@@ -43,6 +45,8 @@ interface ActiveJob {
   paused: boolean
   /** Set when the user cancelled, so the partial file is deleted. */
   cancelled: boolean
+  /** Gives this transfer's provider connection back. See `./connections`. */
+  release: () => void
 }
 
 /**
@@ -56,10 +60,19 @@ interface ActiveJob {
 class Downloader {
   private readonly jobs = new Map<number, ActiveJob>()
   private listener: DownloadListener | null = null
+  private removedListener: DownloadRemovedListener | null = null
   private draining = false
 
   onChange(listener: DownloadListener): void {
     this.listener = listener
+  }
+
+  onRemoved(listener: DownloadRemovedListener): void {
+    this.removedListener = listener
+  }
+
+  private emitRemoved(id: number): void {
+    if (this.removedListener) this.removedListener(id)
   }
 
   private emit(download: Download | null, speed?: number): void {
@@ -114,9 +127,27 @@ class Downloader {
     return updated
   }
 
+  /**
+   * Abandons a download and takes the row with it.
+   *
+   * Cancelling used to leave the row behind at status `cancelled`, which was
+   * a tombstone and nothing else: the partial file had already been deleted
+   * and the byte count zeroed, so there was nothing to resume from, and the
+   * list gave a cancelled row no button but the one that deletes it. Every
+   * cancel left a line for the user to tidy up by hand, and the only thing
+   * the line recorded was that they had changed their mind.
+   *
+   * Pausing is what keeps a row and a partial file. Cancelling means it should
+   * not have started, so the whole thing goes — which is also what makes the
+   * second press of the same button, half a second later, do what it looks
+   * like it does.
+   */
   cancel(id: number): Download | null {
     const job = this.jobs.get(id)
     if (job) {
+      // The transfer tears itself down in `run`'s catch, which removes the row
+      // once the file handle is closed — deleting it from under a writer would
+      // leave the file behind on Windows.
       job.cancelled = true
       job.controller.abort()
       return repo.getDownload(id)
@@ -125,13 +156,9 @@ class Downloader {
     const download = repo.getDownload(id)
     if (download?.filePath) void rm(download.filePath, { force: true })
 
-    const updated = repo.updateDownload(id, {
-      status: 'cancelled',
-      finishedAt: Date.now(),
-      bytesDone: 0
-    })
-    this.emit(updated)
-    return updated
+    repo.removeDownload(id)
+    this.emitRemoved(id)
+    return null
   }
 
   async remove(id: number, deleteFile: boolean): Promise<void> {
@@ -194,7 +221,11 @@ class Downloader {
           controller: new AbortController(),
           filePath: download.filePath ?? '',
           paused: false,
-          cancelled: false
+          cancelled: false,
+          // Counted from the moment the slot is claimed, not from the moment
+          // bytes start moving: resolving the provider URL is itself a request
+          // to the same account, and it is the slowest part.
+          release: connections.hold(download.playlistId, 'download', download.title)
         })
 
         slots -= 1
@@ -302,14 +333,11 @@ class Downloader {
       const done = filePath ? await sizeOf(filePath) : 0
 
       if (job.cancelled) {
+        // Nothing survives a cancel: not the partial file, and not the row.
+        // See `cancel`.
         if (filePath) await rm(filePath, { force: true })
-        this.emit(
-          repo.updateDownload(download.id, {
-            status: 'cancelled',
-            bytesDone: 0,
-            finishedAt: Date.now()
-          })
-        )
+        repo.removeDownload(download.id)
+        this.emitRemoved(download.id)
       } else if (job.paused) {
         // The partial file stays; resuming picks up from its length.
         this.emit(repo.updateDownload(download.id, { status: 'paused', bytesDone: done }))
@@ -326,6 +354,7 @@ class Downloader {
         )
       }
     } finally {
+      job.release()
       this.jobs.delete(download.id)
       void this.drain()
     }

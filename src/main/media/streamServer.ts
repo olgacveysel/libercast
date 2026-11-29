@@ -18,6 +18,7 @@ import {
 import { ffmpegPath } from './binaries'
 import { sameLanguage } from './languages'
 import { knownProbe, probeStream, rememberProbe, type ProbeResult } from './probe'
+import { connections } from './connections'
 import { readInputBanner } from './banner'
 import { inspectStream } from './httpCheck'
 import { createLogger, errorMessage } from '@main/util/logger'
@@ -34,6 +35,11 @@ export interface SessionSpec {
   alternates?: string[]
   /** A live channel, known from the catalogue rather than by asking. */
   isLive?: boolean
+  /**
+   * The source this stream comes from, so the connection it holds is counted
+   * against that account. Absent for a local file, which costs nothing.
+   */
+  playlistId?: number | null
   /** Play a live channel on assumption rather than spending a probe on it. */
   frugal?: boolean
   userAgent?: string | null
@@ -127,6 +133,8 @@ interface Session extends SessionSpec {
   vttTailer: ReturnType<typeof setInterval> | null
   /** See TrackSelection.absoluteTimestamps. Decided once, at open. */
   absoluteTimeline: boolean
+  /** Gives this session's provider connection back. See `./connections`. */
+  release: () => void
   createdAt: number
 }
 
@@ -256,11 +264,17 @@ export class StreamServer {
     const vttPath =
       subtitleIndex !== null && !burnIn ? join(tmpdir(), `libercast-${id}.vtt`) : null
 
+    // Counted from here rather than from the moment ffmpeg starts: the player
+    // asks for the video a beat after this returns, and a recording deciding
+    // in that gap that nothing was playing would be exactly wrong.
+    const release = connections.hold(spec.playlistId, 'playback', spec.label)
+
     this.sessions.set(id, {
       ...spec,
       url,
       id,
       probe,
+      release,
       child: null,
       audioIndex,
       subtitleIndex,
@@ -432,12 +446,16 @@ export class StreamServer {
 
   private closeOwnedBy(owner: string): void {
     for (const [id, session] of this.sessions) {
-      if (session.owner === owner) {
-        this.kill(session)
-        void this.dropSubtitleFile(session)
-        this.sessions.delete(id)
-      }
+      if (session.owner === owner) this.retire(id, session)
     }
+  }
+
+  /** Ends a session and gives back everything it was holding. */
+  private retire(id: string, session: Session): void {
+    this.kill(session)
+    void this.dropSubtitleFile(session)
+    session.release()
+    this.sessions.delete(id)
   }
 
   /**
@@ -452,15 +470,14 @@ export class StreamServer {
   close(id: string): void {
     const session = this.sessions.get(id)
     if (!session) return
-    this.kill(session)
-    void this.dropSubtitleFile(session)
-    this.sessions.delete(id)
+    this.retire(id, session)
   }
 
   closeAll(): void {
     for (const session of this.sessions.values()) {
       this.kill(session)
       void this.dropSubtitleFile(session)
+      session.release()
     }
     this.sessions.clear()
     this.server?.close()

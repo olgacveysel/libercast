@@ -326,6 +326,10 @@ async function main(): Promise<void> {
   )
 
   const channel = catalog.queryChannels({ playlistId: playlist.id, limit: 1 })[0]!
+
+  const removed: number[] = []
+  downloader.onRemoved((id) => removed.push(id))
+
   const queued = downloader.enqueue({
     itemType: 'movie',
     itemId: channel.id,
@@ -339,14 +343,24 @@ async function main(): Promise<void> {
   // Long enough for the resolve to fail and the row to be written.
   await new Promise((resolve) => setTimeout(resolve, 300))
 
+  /*
+   * Cancelling takes the row with it.
+   *
+   * It used to leave one behind at status `cancelled`, with the partial file
+   * already deleted and the byte count zeroed — so there was nothing to
+   * resume from, and the list offered a cancelled row no button but the one
+   * that deletes it. Pausing is the thing that keeps a row; cancelling means
+   * it should not have started.
+   */
   const settled = repo.getDownload(queued.id)
+  check('a download cancelled at once does not run to completion', settled?.status !== 'completed', settled?.status)
+  check('and the row is gone rather than left as a tombstone', settled === null, settled?.status)
+  check('and the removal is announced, so open lists can drop it', removed.includes(queued.id), removed)
   check(
-    'a download cancelled at once does not run to completion',
-    settled?.status !== 'completed',
-    settled?.status
+    'and it is gone from the list the panel reads',
+    !repo.listDownloads().some((d) => d.id === queued.id),
+    repo.listDownloads().map((d) => d.id)
   )
-  check('and is reported as cancelled', settled?.status === 'cancelled', settled?.status)
-  check('with no leftover error', settled?.error == null, settled?.error)
 
   /*
    * A provider that goes quiet partway.

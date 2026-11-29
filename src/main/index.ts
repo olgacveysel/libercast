@@ -10,6 +10,7 @@ import { scheduler } from './media/scheduler'
 import { reminderScheduler } from './epgReminders'
 import { autoRefresh } from './autoRefresh'
 import { streamServer } from './media/streamServer'
+import { connections } from '@main/media/connections'
 import { credentialStorage } from './secure/credentials'
 import { createWindow, getMainWindow } from './window'
 import { closeAllDetached } from './windows/detached'
@@ -132,6 +133,9 @@ function bootstrap(): void {
     downloader.onChange((download) => {
       getMainWindow()?.webContents.send('downloads:changed', download)
     })
+    downloader.onRemoved((id) => {
+      getMainWindow()?.webContents.send('downloads:removed', id)
+    })
     downloader.start()
 
     app.on('browser-window-created', (_event, window) => {
@@ -194,6 +198,7 @@ function bootstrap(): void {
       .catch((error) => log.error('a recording did not stop cleanly', errorMessage(error)))
       .finally(() => {
         streamServer.closeAll()
+        connections.clear()
         closeDb()
         app.exit(0)
       })

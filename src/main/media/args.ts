@@ -332,6 +332,14 @@ export function escapeFilterPath(path: string): string {
 export interface RecordOptions extends InputOptions {
   /** Stop after this many seconds. Omitted for an open-ended recording. */
   durationSecs?: number
+  /**
+   * Overrides the container the codecs would imply.
+   *
+   * Used when the codecs are not known — a recording started on an account
+   * that has no connection to spare for identifying the stream. See
+   * `recordingContainer` for why the answer is always MPEG-TS in that case.
+   */
+  container?: 'mp4' | 'ts'
 }
 
 /**
@@ -345,7 +353,7 @@ export function buildRecordArgs(
   codecs: StreamCodecs,
   options: RecordOptions = {}
 ): string[] {
-  const container = recordingContainer(codecs)
+  const container = options.container ?? recordingContainer(codecs)
 
   return [
     '-hide_banner',
@@ -356,7 +364,21 @@ export function buildRecordArgs(
     ...inputFlags(url, options),
     '-i', url,
     '-map', '0:v:0?',
-    '-map', '0:a:0?',
+    /*
+     * Every audio track, not the first one.
+     *
+     * This used to be `0:a:0?`, which takes whatever stream the provider
+     * happens to put first. On the many channels that carry two or three
+     * languages that is routinely not the one the viewer listens to: the
+     * player's own track picker would be set to English, the recording would
+     * come back in the original language, and nothing on either screen
+     * connected the two. A recording is meant to be what was broadcast, and
+     * the choice of language belongs to whoever plays it back.
+     *
+     * It costs almost nothing. A second AAC track is on the order of 128 kbps
+     * against several megabits of video — under two percent of the file.
+     */
+    '-map', '0:a?',
     '-c', 'copy',
     // Same ADTS-to-ASC conversion as the streaming path, on the same condition:
     // only MPEG-TS input is ADTS-framed, and applying it to anything else stops
@@ -375,10 +397,26 @@ export function buildRecordArgs(
   ]
 }
 
-export function recordingContainer(codecs: StreamCodecs): 'mp4' | 'ts' {
+/**
+ * Which container a recording of this stream should go into.
+ *
+ * MP4 when it can hold every stream being copied, MPEG-TS otherwise, because
+ * MPEG-TS accepts anything and MP4 refuses to start rather than drop a stream
+ * it cannot describe.
+ *
+ * `audioCodecs` matters because recording takes every audio track, not just
+ * the first. `codecs.audio` is only the first one, and a channel whose second
+ * language is MP2 behind an AAC first track would otherwise be sent to MP4 on
+ * the strength of a stream that was never the problem: ffmpeg stops at
+ * "Could not find tag for codec mp2", and the programme is not recorded at
+ * all. One unhousable track sends the whole recording to MPEG-TS, which costs
+ * a container nobody looks at and saves the recording.
+ */
+export function recordingContainer(codecs: StreamCodecs, audioCodecs: string[] = []): 'mp4' | 'ts' {
   const video = codecs.video === null || VIDEO_COPYABLE.has(codecs.video)
-  const audio = codecs.audio === null || AUDIO_COPYABLE.has(codecs.audio)
-  return video && audio ? 'mp4' : 'ts'
+  const first = codecs.audio === null || AUDIO_COPYABLE.has(codecs.audio)
+  const rest = audioCodecs.every((codec) => AUDIO_COPYABLE.has(codec))
+  return video && first && rest ? 'mp4' : 'ts'
 }
 
 export function buildProbeArgs(url: string, options: InputOptions = {}): string[] {

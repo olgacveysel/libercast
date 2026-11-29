@@ -116,6 +116,37 @@ check(
   (db.prepare('SELECT COUNT(*) AS n FROM channels').get() as { n: number }).n === channelsBefore
 )
 
+/*
+ * The connection limit and the recording warning.
+ *
+ * Both are columns a v1 database has never seen, and both are read on paths
+ * that run before anything would have written to them — a recording starting
+ * on a freshly upgraded install reads the limit, finds nothing, and has to
+ * carry on rather than throw. The defaults are what make that true, so they
+ * are worth asserting rather than assuming.
+ */
+check('an upgraded database has the connection limit column', hasColumn(db, 'playlists', 'max_connections'))
+check(
+  'and an existing source defaults to an unknown limit, not a limit of none',
+  (db.prepare('SELECT max_connections FROM playlists WHERE id = 1').get() as { max_connections: number })
+    .max_connections === 0
+)
+
+check('an upgraded database has the recording warning column', hasColumn(db, 'recordings', 'warning'))
+check(
+  'and a recording that predates it has no warning rather than an empty one',
+  (() => {
+    db.prepare(
+      `INSERT INTO recordings (channel_id, playlist_id, title, channel_name, status, starts_at, ends_at, bytes, created_at)
+       VALUES (1, 1, 'A Match', 'Harbour Sports', 'completed', ?, ?, 0, ?)`
+    ).run(now, now + 3600_000, now)
+    const row = db.prepare('SELECT warning FROM recordings ORDER BY id DESC LIMIT 1').get() as {
+      warning: string | null
+    }
+    return row.warning === null
+  })()
+)
+
 migrate(db)
 check('re-running the migration is a no-op', (db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as { n: number }).n === MIGRATIONS.length)
 

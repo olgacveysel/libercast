@@ -10,6 +10,7 @@ interface RecordingRow {
   file_path: string | null
   status: RecordingStatus
   error: string | null
+  warning: string | null
   starts_at: number
   ends_at: number
   started_at: number | null
@@ -28,6 +29,7 @@ function toRecording(row: RecordingRow): Recording {
     filePath: row.file_path,
     status: row.status,
     error: row.error,
+    warning: row.warning ?? null,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     startedAt: row.started_at,
@@ -118,6 +120,7 @@ export function updateRecording(
     status: RecordingStatus
     filePath: string | null
     error: string | null
+    warning: string | null
     startedAt: number | null
     finishedAt: number | null
     endsAt: number
@@ -128,6 +131,7 @@ export function updateRecording(
     status: 'status',
     filePath: 'file_path',
     error: 'error',
+    warning: 'warning',
     startedAt: 'started_at',
     finishedAt: 'finished_at',
     endsAt: 'ends_at',

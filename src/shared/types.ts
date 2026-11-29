@@ -60,6 +60,11 @@ export interface Playlist {
    * wrong by a whole hour in a way nothing on screen would explain.
    */
   serverTimezone: string | null
+  /**
+   * Connections the provider says this account may hold at once, 0 when it did
+   * not say. Learned on sync; see `setConnectionLimit`.
+   */
+  maxConnections: number
 }
 
 export interface PlaylistDraft {
@@ -679,6 +684,12 @@ export interface Recording {
   filePath: string | null
   status: RecordingStatus
   error: string | null
+  /**
+   * Something worth knowing about a recording that is otherwise running
+   * normally — at present, that it is sharing the account's connections with
+   * something else and both may suffer. Not a failure; see `error` for that.
+   */
+  warning: string | null
   startsAt: number
   endsAt: number
   startedAt: number | null
@@ -1139,5 +1150,21 @@ export interface DiagnosticsReport {
     ffprobe: string | null
     ffprobeSource: string
   }
+  /**
+   * What the app currently has open against each provider.
+   *
+   * In the report because the single most confusing thing an IPTV player does
+   * is degrade under its own connection limit: the picture freezes, or the
+   * sound slides behind, and nothing on screen connects it to the recording
+   * that started two minutes earlier. A line naming what is open answers that
+   * in one glance, for the user and for whoever reads the bug report.
+   */
+  connections: {
+    source: string
+    /** What the provider says the account allows; 0 when it never said. */
+    limit: number
+    /** "playback (Vale One)", "recording (Orion)" — never a URL. */
+    inUse: string[]
+  }[]
   logPath: string | null
 }

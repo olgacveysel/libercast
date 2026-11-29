@@ -9,11 +9,25 @@ import { getSettings } from '@main/db/repo/settings'
 import * as repo from '@main/db/repo/recordings'
 import { resolveProviderStream } from './resolve'
 import { createLogger, errorMessage } from '@main/util/logger'
-import { buildRecordArgs, recordingContainer, redactArgs } from './args'
+import { buildRecordArgs, recordingContainer, redactArgs, type StreamCodecs } from './args'
 import { binaries, ffmpegPath } from './binaries'
-import { probeStream } from './probe'
+import { knownProbe, probeStream } from './probe'
+import { connections, contentionWarning } from './connections'
 
 const log = createLogger('recorder')
+
+/**
+ * Codecs for a stream nobody has identified.
+ *
+ * Paired with an explicit MPEG-TS container, so nothing downstream has to
+ * infer anything from the nulls. See `spawn`.
+ */
+const UNIDENTIFIED: StreamCodecs = {
+  video: null,
+  audio: null,
+  container: null,
+  durationSecs: null
+}
 
 /** How long a stopping recording gets to finish its file before it is killed. */
 const STOP_GRACE_MS = 8000
@@ -34,6 +48,8 @@ interface ActiveJob {
   stopping: boolean
   /** Resolves once the process has exited and its row has been written. */
   done: Promise<void>
+  /** Gives this recording's provider connection back. See `./connections`. */
+  release: () => void
 }
 
 /**
@@ -212,20 +228,93 @@ class Recorder {
     // run after the lock re-engages on its own. The file it writes is checked
     // when somebody tries to watch it.
     const provider = await resolveProviderStream({ type: 'channel', id: recording.channelId }, 'record')
-    const codecs = await probeStream(provider.url, {
-      userAgent: provider.userAgent,
-      referrer: provider.referrer
-    })
+
+    /*
+     * What this recording is about to cost the account, and what is already
+     * on it.
+     *
+     * Recording opens its own connection to the provider, which until now it
+     * did without reference to anything else the app had open. On the many
+     * accounts that allow one or two, starting a recording while watching put
+     * the app over its own limit and the provider dropped one of them — which
+     * the viewer experienced as the picture freezing, or the sound drifting a
+     * minute or two behind, with nothing anywhere to connect the two events.
+     *
+     * Nothing is refused on the strength of this. A recording that declined
+     * to run because something was playing would be a much worse failure than
+     * a degraded picture, and the count only covers this app anyway — the
+     * same account open on a phone is a connection nobody here can see. It is
+     * used to spend fewer connections, and to say what happened.
+     */
+    const frugal = getSettings().singleConnection
+    const contention = connections.contention(recording.playlistId, frugal)
+    const warning = contention.over ? contentionWarning(contention) : null
+
+    if (warning) {
+      log.warn(
+        `recording ${recording.id} will share this source's connections with ` +
+          `${connections.describe(recording.playlistId)}` +
+          (contention.limit > 0 ? ` (the provider allows ${contention.limit})` : '')
+      )
+    }
+
+    /*
+     * Identifying the stream costs a connection of its own, and this is the
+     * worst moment to spend one.
+     *
+     * Three ways out, in order of how much they cost. An answer from a
+     * previous play or recording is free and exact. Failing that, when the
+     * account has nothing to spare, the recording goes into MPEG-TS without
+     * asking what is in it — a container that carries any codec, needs no
+     * index written at the end, and survives being cut off mid-write, which
+     * is the whole reason it is the safe choice here. Only when there is
+     * room does ffprobe get asked.
+     *
+     * Guessing the codecs instead, the way playback does, would be wrong:
+     * playback recovers from a bad guess by reopening a second later, and a
+     * recording that picked MP4 for a stream MP4 cannot hold has simply not
+     * recorded the programme.
+     */
+    const known = knownProbe(provider.url)
+    const attempt =
+      known ??
+      (contention.over
+        ? null
+        : await probeStream(provider.url, {
+            userAgent: provider.userAgent,
+            referrer: provider.referrer
+          }))
+
+    // A probe that failed is no better than one that never ran: ffprobe not
+    // opening the URL says nothing about what is behind it, and ffmpeg is the
+    // more tolerant of the two. Treating its empty answer as "no video, no
+    // audio, therefore MP4 will do" is how a stream MP4 cannot hold ends up
+    // in an MP4.
+    const identified = attempt?.ok ? attempt : null
+    const codecs: StreamCodecs = identified ?? UNIDENTIFIED
+
+    // Every audio track is being copied, so every audio track gets a say in
+    // whether MP4 can hold them. See `recordingContainer`.
+    const container = identified
+      ? recordingContainer(identified, identified.tracks.audio.map((track) => track.codec))
+      : 'ts'
+
+    if (!identified) {
+      log.info(
+        `recording ${recording.id} into MPEG-TS without knowing what the stream is` +
+          (attempt ? ' (the probe failed)' : contention.over ? ' (no connection to spare for a probe)' : '')
+      )
+    }
 
     const directory = await this.outputDirectory()
-    const extension = recordingContainer(codecs)
-    const filePath = join(directory, `${safeName(recording)}.${extension}`)
+    const filePath = join(directory, `${safeName(recording)}.${container}`)
 
     const durationSecs = Math.max(30, Math.round((recording.endsAt - Date.now()) / 1000))
     const args = buildRecordArgs(provider.url, filePath, codecs, {
       userAgent: provider.userAgent,
       referrer: provider.referrer,
-      durationSecs
+      durationSecs,
+      container
     })
 
     log.info(`recording ${recording.id} to ${filePath}`, redactArgs(args).slice(-6).join(' '))
@@ -241,7 +330,14 @@ class Recorder {
       settle = resolve
     })
 
-    const job: ActiveJob = { recordingId: recording.id, child, filePath, stopping: false, done }
+    const job: ActiveJob = {
+      recordingId: recording.id,
+      child,
+      filePath,
+      stopping: false,
+      done,
+      release: connections.hold(recording.playlistId, 'recording', recording.channelName)
+    }
     this.jobs.set(recording.id, job)
 
     this.emit(
@@ -249,7 +345,8 @@ class Recorder {
         status: 'recording',
         filePath,
         startedAt: Date.now(),
-        error: null
+        error: null,
+        warning
       })
     )
 
@@ -259,11 +356,13 @@ class Recorder {
     })
 
     child.on('exit', (code, signal) => {
+      job.release()
       this.jobs.delete(recording.id)
       void this.finalize(recording.id, filePath, code, signal, job.stopping, stderr).finally(settle)
     })
 
     child.on('error', (error) => {
+      job.release()
       this.jobs.delete(recording.id)
       this.emit(
         repo.updateRecording(recording.id, {

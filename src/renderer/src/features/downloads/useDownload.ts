@@ -26,9 +26,19 @@ export function useDownload(itemType: ProgressItemType, itemId: number | null): 
 
   useEffect(() => {
     refresh()
-    return subscribe('downloads:changed', (updated) => {
+    const stopChanged = subscribe('downloads:changed', (updated) => {
       if (updated.itemType === itemType && updated.itemId === itemId) setDownload(updated)
     })
+    // A cancelled download is removed rather than marked, and this button has
+    // to go back to offering the download rather than keeping a row that is
+    // no longer there. Matched by id because the removal carries nothing else.
+    const stopRemoved = subscribe('downloads:removed', (removedId) => {
+      setDownload((current) => (current && current.id === removedId ? null : current))
+    })
+    return () => {
+      stopChanged()
+      stopRemoved()
+    }
   }, [refresh, itemType, itemId])
 
   return { download, refresh }

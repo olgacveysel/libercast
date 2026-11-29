@@ -19,6 +19,7 @@ interface PlaylistRow {
   last_synced_at: number | null
   created_at: number
   server_timezone: string | null
+  max_connections: number
 }
 
 function toPlaylist(row: PlaylistRow): Playlist {
@@ -39,7 +40,8 @@ function toPlaylist(row: PlaylistRow): Playlist {
     folderId: row.folder_id,
     lastSyncedAt: row.last_synced_at,
     createdAt: row.created_at,
-    serverTimezone: row.server_timezone
+    serverTimezone: row.server_timezone,
+    maxConnections: row.max_connections ?? 0
   }
 }
 
@@ -51,6 +53,19 @@ function toPlaylist(row: PlaylistRow): Playlist {
  */
 export function setServerTimezone(playlistId: number, timezone: string | null): void {
   getDb().prepare('UPDATE playlists SET server_timezone = ? WHERE id = ?').run(timezone, playlistId)
+}
+
+/**
+ * Records how many connections the provider says this account may hold.
+ *
+ * Learned from the same authentication that already happens on every sync, and
+ * kept because the number is needed at a moment when asking for it is exactly
+ * the wrong thing to do: deciding whether a recording about to start will push
+ * the account over its limit. Zero means the panel did not say.
+ */
+export function setConnectionLimit(playlistId: number, maxConnections: number): void {
+  const limit = Number.isFinite(maxConnections) && maxConnections > 0 ? Math.floor(maxConnections) : 0
+  getDb().prepare('UPDATE playlists SET max_connections = ? WHERE id = ?').run(limit, playlistId)
 }
 
 export function listPlaylists(): Playlist[] {

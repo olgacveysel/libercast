@@ -286,6 +286,15 @@ export interface IpcEvents {
   'window:maximizedChanged': boolean
   'recordings:changed': Recording
   'downloads:changed': Download
+  /**
+   * A download is gone from the list, by id.
+   *
+   * `downloads:changed` can only say that a row looks different, so a row that
+   * stopped existing had no way to be announced. Cancelling leaves nothing
+   * behind — no partial file, no byte count, nothing to resume — so the row
+   * goes with it, and this is how every open list hears about it.
+   */
+  'downloads:removed': number
   /** The user clicked a reminder toast; the renderer should tune to it. */
   'reminders:tune': EpgReminder
   /** An automatic refresh finished; screens showing catalogue data should reload. */
@@ -423,6 +432,7 @@ export const IPC_EVENTS: IpcEventName[] = [
   'window:maximizedChanged',
   'recordings:changed',
   'downloads:changed',
+  'downloads:removed',
   'reminders:tune',
   'sources:refreshed',
   'health:progress',

@@ -1,6 +1,8 @@
 import { arch, platform, release, totalmem } from 'node:os'
 import { app } from 'electron'
 import type { DiagnosticsReport } from '@shared/types'
+import { connections, limitFor } from '@main/media/connections'
+import { getPlaylist } from '@main/db/repo/playlists'
 import { binaries } from '@main/media/binaries'
 import { getSettings } from '@main/db/repo/settings'
 import { logFilePath } from '@main/util/logfile'
@@ -66,8 +68,26 @@ export function collectDiagnostics(): DiagnosticsReport {
       ffprobe: resolved.ffprobe,
       ffprobeSource: resolved.source.ffprobe
     },
+    connections: connectionReport(),
     logPath: logFilePath()
   }
+}
+
+/** One line per source that has anything open. Sources at rest are left out. */
+function connectionReport(): DiagnosticsReport['connections'] {
+  const byPlaylist = new Map<number, string[]>()
+  for (const hold of connections.all()) {
+    const existing = byPlaylist.get(hold.playlistId)
+    const line = `${hold.use} (${hold.label})`
+    if (existing) existing.push(line)
+    else byPlaylist.set(hold.playlistId, [line])
+  }
+
+  return [...byPlaylist.entries()].map(([playlistId, inUse]) => ({
+    source: getPlaylist(playlistId)?.name ?? `source ${playlistId}`,
+    limit: limitFor(playlistId),
+    inUse
+  }))
 }
 
 /**
@@ -98,6 +118,14 @@ export function formatDiagnostics(report: DiagnosticsReport, stream?: string | n
     `ffprobe      ${report.media.ffprobe ?? 'not found'} (${report.media.ffprobeSource})`,
     `Log file     ${report.logPath ?? 'none yet'}`
   )
+
+  if (report.connections.length > 0) {
+    lines.push('', 'Connections')
+    for (const entry of report.connections) {
+      const allowed = entry.limit > 0 ? `${entry.inUse.length} of ${entry.limit}` : `${entry.inUse.length}, limit unknown`
+      lines.push(`  ${entry.source.padEnd(24)} ${allowed}: ${entry.inUse.join(', ')}`)
+    }
+  }
 
   if (stream) lines.push('', `Playing      ${stream}`)
 

@@ -164,6 +164,15 @@ export function Library({ capabilities, onOpenSettings }: Props): JSX.Element {
                   {recording.bytes > 0 && ` · ${formatSize(recording.bytes)}`}
                 </span>
                 {recording.error && <span style={{ color: 'var(--danger)' }}>{recording.error}</span>}
+                {/*
+                  Shown only while it matters. A finished recording that once
+                  shared the account's connections is just a recording; leaving
+                  the line on the row afterwards would turn an explanation into
+                  a permanent complaint about a file that plays fine.
+                */}
+                {!recording.error && recording.warning && recording.status === 'recording' && (
+                  <span style={{ color: 'var(--warning)' }}>{recording.warning}</span>
+                )}
               </div>
 
               <span className={`badge ${recording.status === 'recording' ? 'badge--live' : ''}`}>

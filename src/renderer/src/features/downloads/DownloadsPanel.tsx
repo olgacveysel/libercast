@@ -32,7 +32,7 @@ export function DownloadsPanel(): JSX.Element {
 
   useEffect(() => {
     reload()
-    return subscribe('downloads:changed', (updated) => {
+    const stopChanged = subscribe('downloads:changed', (updated) => {
       setDownloads((current) => {
         const index = current.findIndex((d) => d.id === updated.id)
         if (index === -1) return [updated, ...current]
@@ -41,6 +41,15 @@ export function DownloadsPanel(): JSX.Element {
         return next
       })
     })
+    // Cancelling removes the row rather than marking it, so the list has to
+    // hear about a download that stopped existing as well as one that changed.
+    const stopRemoved = subscribe('downloads:removed', (id) => {
+      setDownloads((current) => current.filter((d) => d.id !== id))
+    })
+    return () => {
+      stopChanged()
+      stopRemoved()
+    }
   }, [reload])
 
   const act = async (fn: () => Promise<unknown>): Promise<void> => {

@@ -116,6 +116,65 @@ async function main(): Promise<void> {
   )
   check('a recording from matroska does not', !mkvRec.includes('aac_adtstoasc'), mkvRec.join(' '))
 
+  /*
+   * Every audio track, not the first.
+   *
+   * `0:a:0?` takes whatever the provider happens to put first, which on a
+   * channel carrying two or three languages is routinely not the one the
+   * viewer had selected in the player. The recording came back in the wrong
+   * language and nothing connected the two.
+   */
+  check('a recording keeps every audio track', recArgs.includes('0:a?'), recArgs.join(' '))
+  check('and not just the first one', !recArgs.includes('0:a:0?'), recArgs.join(' '))
+  check('while still taking one video stream', recArgs.includes('0:v:0?'), recArgs.join(' '))
+
+  /*
+   * The container can be forced, for a recording started on an account with no
+   * connection to spare for identifying the stream. MPEG-TS carries any codec,
+   * needs no index written at the end, and survives being cut off mid-write —
+   * which is the whole reason it is the safe answer when nothing is known.
+   */
+  const blind = buildRecordArgs(
+    'http://p.example/live/u/p/1.ts',
+    '/out/z.ts',
+    { video: null, audio: null, durationSecs: null, container: null },
+    { container: 'ts' }
+  )
+  check('an unidentified stream is recorded as MPEG-TS', blind[blind.indexOf('-f') + 1] === 'mpegts', blind.join(' '))
+  check('with no faststart, which is an MP4 notion', !blind.includes('-movflags'), blind.join(' '))
+  check('and no bitstream filter, which would need to know the codec', !blind.includes('-bsf:a'), blind.join(' '))
+
+  // The override only overrides. Left out, the codecs still decide.
+  check(
+    'without an override the codecs still choose the container',
+    buildRecordArgs('http://p/1.ts', '/out/a.mp4', { video: 'h264', audio: 'aac', durationSecs: null, container: 'mpegts' }, {})
+      .includes('mp4')
+  )
+  check(
+    'and a codec MP4 cannot hold still falls to MPEG-TS',
+    recordingContainer({ video: 'mpeg2video', audio: 'mp2', durationSecs: null, container: 'mpegts' }) === 'ts'
+  )
+
+  /*
+   * Every audio track gets a say, now that every audio track is recorded.
+   *
+   * The first track is AAC in all three of these, so the old rule — which read
+   * `codecs.audio` and nothing else — would have sent all three to MP4. The
+   * second one has a track MP4 cannot describe, and ffmpeg does not drop it:
+   * it stops at "Could not find tag for codec mp2" and the programme is not
+   * recorded at all.
+   */
+  const aacOnly = { video: 'h264', audio: 'aac', durationSecs: null, container: 'mpegts' }
+  check('two AAC tracks still fit in MP4', recordingContainer(aacOnly, ['aac', 'aac']) === 'mp4')
+  check(
+    'an MP2 second track sends the whole recording to MPEG-TS',
+    recordingContainer(aacOnly, ['aac', 'mp2']) === 'ts'
+  )
+  check(
+    'and a stream with no track list behaves as it always did',
+    recordingContainer(aacOnly) === 'mp4'
+  )
+
   check(
     'credentials are stripped from logged arguments',
     !redactArgs(['-i', 'http://host:8080/live/joe/s3cret/42.ts']).join(' ').includes('s3cret'),

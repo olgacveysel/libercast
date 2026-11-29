@@ -1,6 +1,6 @@
 import type { Playlist, PlaylistDraft, SyncProgress, SyncResult, XtreamAccountInfo } from '@shared/types'
 import { importCatalog } from '@main/db/repo/import'
-import { getPlaylist, markSynced, setServerTimezone } from '@main/db/repo/playlists'
+import { getPlaylist, markSynced, setConnectionLimit, setServerTimezone } from '@main/db/repo/playlists'
 import { pruneHealth } from '@main/db/repo/health'
 import { pruneProbes } from '@main/db/repo/probeCache'
 import { optimizeDb } from '@main/db'
@@ -83,7 +83,12 @@ export async function accountFor(playlistId: number): Promise<XtreamAccountInfo 
   if (!playlist) throw new Error(`Playlist ${playlistId} not found`)
   if (playlist.kind !== 'xtream') return null
 
-  return xtreamClientFor(playlist).authenticate()
+  const account = await xtreamClientFor(playlist).authenticate()
+
+  // Settings asking about the account is the other moment the limit is known
+  // for free, and the one a user reaches for after changing their package.
+  setConnectionLimit(playlistId, account.maxConnections)
+  return account
 }
 
 /** Validates a draft before it is saved, so the user gets feedback in the dialog. */
@@ -173,9 +178,12 @@ export async function syncPlaylist(playlistId: number, onProgress: ProgressSink)
       const client = xtreamClientFor(playlist)
       const account = await client.authenticate()
 
-      // The panel's clock, kept for catch-up URLs. It comes free with the
+      // The panel's clock, kept for catch-up URLs, and how many connections it
+      // allows, kept so a recording can tell whether it is about to cost the
+      // user the picture they are watching. Both come free with the
       // authentication this sync already had to do.
       setServerTimezone(playlistId, account.timezone)
+      setConnectionLimit(playlistId, account.maxConnections)
 
       emit('live', 'Loading live channels…', 0.2)
       const live = await client.liveCatalog()
