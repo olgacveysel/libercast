@@ -1,6 +1,29 @@
 LiberCast 0.9.0-beta.10 is about the connections your account allows, and about
 an app that finally counts them.
 
+## Channels that played everywhere else and not here
+
+"That stream could not be opened", on a channel another player opened happily.
+Broadcast video is often sent so that each group of pictures leans on the one
+before it, and tuning in partway means the first group leans on pictures you
+never received. Other players carry on past that. The engine LiberCast is built
+on stops dead, so those channels failed on most attempts and played on a lucky
+one.
+
+**When the player cannot decode a channel as sent, LiberCast now re-encodes it
+and carries on.** You lose about two seconds the first time, and it uses more
+processor while that channel plays.
+
+Three faults around it made it worse, and are fixed too:
+
+- A channel that stopped twice was struck off, even with no other source to
+  try. The message appeared without anything having been attempted.
+- Stops were counted over the whole sitting, so two hiccups an hour apart
+  looked like a channel that had failed twice running.
+- One hiccup could be counted as two.
+
+When a channel really is refused, you now see the provider's reason.
+
 ## Recording no longer quietly costs you the picture
 
 An IPTV account is sold by the connection, and most allow one or two. Playing a

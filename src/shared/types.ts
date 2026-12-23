@@ -1049,6 +1049,14 @@ export type StreamOpenResult =
   | { playing: StreamSession; choose: null }
   | { playing: null; choose: AlternateChoice }
 
+export interface PlayerFailure {
+  /** `MediaError.code`; 3 is a decode failure. Null when the picture merely stalled. */
+  code: number | null
+  message: string
+  /** How long the stream had been open, so an early death can be told from a late one. */
+  afterMs: number
+}
+
 export interface StreamRequest {
   source: StreamSource
   seekSecs?: number
@@ -1060,6 +1068,13 @@ export interface StreamRequest {
    * straight back to the source that just failed.
    */
   exclude?: number[]
+  /**
+   * What the media element said when it gave up on the previous attempt.
+   *
+   * ffmpeg cannot report this: it copied the stream without complaint, and the
+   * refusal happened afterwards, in a decoder the main process never sees.
+   */
+  playerError?: PlayerFailure
   /**
    * Alternates the user has looked at and approved.
    *

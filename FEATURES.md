@@ -17,10 +17,10 @@
 | Milestone | Contents |
 |---|---|
 | **M1 — Spine** ✅ | App shell, Xtream + M3U sources, Live TV browsing, player, favorites, search |
-| **M2 — Guide** ✅ | XMLTV/Xtream EPG, timeline grid, now/next, ID matching (reminders pending) |
-| **M3 — VOD** ◐ | Movies, Series, continue watching, auto-next episode — TMDB enrichment, VOD filters and playlist folders never built |
+| **M2 — Guide** ✅ | XMLTV/Xtream EPG, timeline grid, now/next, ID matching, and reminders with desktop notifications (row 3.8) |
+| **M3 — VOD** ✅ | Movies, Series, continue watching, auto-next episode, VOD filters, playlist folders, and optional TMDB enrichment — the last of these shipped in 0.9.0-beta.8 and closed the final unbuilt row |
 | **M4 — Capture** ✅ | Live recording, scheduled recordings, offline downloads |
-| **M5 — Polish** ◐ | Parental controls, backup/restore, themes, i18n and update checks done; Stalker playback unverified |
+| **M5 — Polish** ✅ | Parental controls, backup/restore, themes, i18n and update checks done; portal live TV and films confirmed against a real subscription on 22 November 2026. Portal episodes and archive replay are built and not yet watched — separate paths, and no longer blocking |
 
 ---
 
@@ -33,10 +33,10 @@
 | 1.3 | M3U / M3U8 from local file (drag & drop) | M1 | Built |
 | 1.4 | Parse `tvg-id`, `tvg-name`, `tvg-logo`, `group-title`, `tvg-chno` | M1 | Built |
 | 1.5 | Multiple named playlists, fast switching between them | M1 | Built |
-| 1.6 | Connection test + account panel (status, expiry, max/active connections) | M1 | Built |
+| 1.6 | Connection test + account panel (status, expiry, max/active connections) | M1 | Built — the reported maximum is kept at sync and spent deliberately: downloads reserve one connection for playback, and a recording that would exceed it warns rather than silently degrading the picture |
 | 1.7 | Manual + scheduled playlist refresh, diff report (added/removed channels) | M2 | Built |
 | 1.8 | Playlist folders / grouping | M3 | Built — collapsible folders in the sidebar; a folder groups only, so deleting one keeps its sources and returns them to the ungrouped list |
-| 1.9 | Stalker / MAC portal handshake | M5 | Partial — live TV, portal guide, films, series, episodes and archive replay all read, each through the portal handler that serves it. A portal that sells no VOD or keeps no archive still syncs. Playback from a portal remains unverified against a real subscription |
+| 1.9 | Stalker / MAC portal handshake | M5 | Built — live TV, portal guide, films, series, episodes and archive replay all read, each through the portal handler that serves it. A portal that sells no VOD or keeps no archive still syncs. **Live channels and films confirmed against a real subscription on 22 November 2026**; episodes and archive replay are built on separate paths and not yet watched |
 | 1.10 | Credentials held by the OS keychain — DPAPI, Keychain, libsecret or KWallet — never plaintext on disk, and the interface says plainly when the machine offers none | M1 | Built |
 | 1.11 | Play the same channel from another source when one fails, asking first when the names only resemble each other | — | Built |
 | 1.12 | One merged channel list across sources, grouping the same channel from several providers | — | Built |
@@ -71,7 +71,7 @@
 | 3.7 | Fuzzy `tvg-id` ↔ EPG channel matching with manual override screen | — | Built |
 | 3.8 | Reminders with Windows toast notifications | M2 | Built |
 | 3.9 | EPG cached in local DB, incremental update, prune past programs | M2 | Built |
-| 3.10 | Catch-up / archive playback where the provider exposes it | Post-1.0 | Built — Xtream by clock, portals by looking up the recording that covers the moment. The portal path is unverified against a real subscription |
+| 3.10 | Catch-up / archive playback where the provider exposes it | Post-1.0 | Built — Xtream by clock, portals by looking up the recording that covers the moment. The portal path is not yet watched against a real subscription |
 
 ## 4. Movies (VOD)
 
@@ -81,7 +81,7 @@
 | 4.2 | Detail page: backdrop hero, plot, cast, director, genre, year, rating, runtime | M3 | Built |
 | 4.3 | Trailer playback where a YouTube ID is provided | M3 | Built |
 | 4.4 | Continue Watching with exact resume position | M3 | Built |
-| 4.5 | Optional TMDB enrichment when provider metadata is thin (user-supplied API key) | M3 | Not built |
+| 4.5 | Optional TMDB enrichment when provider metadata is thin (user-supplied API key) | M3 | Built — off until the user adds their own key. Fills nulls only and is applied on the way out, so removing the key gives the catalogue back exactly as the provider sent it. No key ships with LiberCast |
 | 4.6 | Filter by year and rating, sort by name / added / rating / year | M3 | Built — genre is served by the category pane; filters need a re-sync to populate |
 
 ## 5. Series
@@ -114,12 +114,12 @@
 
 | # | Feature | Planned | Status |
 |---|---|---|---|
-| 7.1 | Record current live channel to disk, direct TS remux, no re-encode | M4 | Built |
+| 7.1 | Record current live channel to disk, direct TS remux, no re-encode | M4 | Built — every audio track is kept, so the language is chosen at playback rather than by whichever track the provider put first |
 | 7.2 | Schedule a recording from a guide program entry | M4 | Built |
-| 7.3 | Recording manager: active, scheduled, completed, disk usage | M4 | Built |
+| 7.3 | Recording manager: active, scheduled, completed, disk usage | M4 | Built — a running recording that is sharing the account's connections with playback or a download says so on its own row |
 | 7.4 | Pre/post padding on scheduled recordings | M4 | Built |
 | 7.5 | Download movies and episodes for offline viewing | — | Built |
-| 7.6 | Download queue: pause, resume, cancel, concurrency limit | — | Built |
+| 7.6 | Download queue: pause, resume, cancel, concurrency limit | — | Built — pausing keeps the row and the partial file so it resumes where it stopped; cancelling removes both |
 | 7.7 | Local library view for recordings and downloads | — | Built |
 | 7.8 | Configurable output folder and filename template | M4 | Built |
 

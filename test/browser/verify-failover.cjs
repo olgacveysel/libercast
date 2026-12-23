@@ -14,7 +14,12 @@
  * Not part of `npm test`: needs a display (`xvfb-run`).
  */
 const { app, BrowserWindow } = require('electron')
+const { createServer } = require('node:http')
+const { execFileSync } = require('node:child_process')
+const { mkdtempSync, readFileSync } = require('node:fs')
+const { tmpdir } = require('node:os')
 const { join } = require('node:path')
+const { ffmpegPath } = require('./ffmpeg.cjs')
 
 let failures = 0
 function check(label, condition, detail) {
@@ -72,7 +77,24 @@ async function reselect(window) {
   await select(window)
 }
 
+/** Serves a short clip, and tells the preload where it is. */
+async function serveClip() {
+  const clip = join(mkdtempSync(join(tmpdir(), 'libercast-failover-')), 'clip.mp4')
+  execFileSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'testsrc=d=60:s=320x240', '-c:v', 'libx264', '-preset', 'ultrafast',
+    '-g', '30', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-y', clip])
+  const bytes = readFileSync(clip)
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'video/mp4' })
+    response.end(bytes)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  process.env.LIBERCAST_TEST_CLIP = `http://127.0.0.1:${server.address().port}/clip.mp4`
+}
+
 async function main() {
+  await serveClip()
+
   const window = new BrowserWindow({
     width: 1400,
     height: 900,

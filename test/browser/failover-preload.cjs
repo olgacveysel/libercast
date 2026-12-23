@@ -48,7 +48,9 @@ const VARIANT_ID = 77
 
 const session = (switched) => ({
   id: 'session-1',
-  url: 'http://127.0.0.1:1/stream.mp4',
+  // A clip that really plays: a switch is only announced once there is a
+  // picture, so a dead address here would test the wrong thing.
+  url: process.env.LIBERCAST_TEST_CLIP,
   seekable: false,
   durationSecs: null,
   pipeline: 'direct copy',

@@ -3,6 +3,7 @@ import type {
   AlternateChoice,
   ExternalSubtitle,
   MediaTracks,
+  PlayerFailure,
   StreamSource,
   SwitchedSource,
   VideoInfo
@@ -78,6 +79,15 @@ interface Options {
 }
 
 const MAX_RETRIES = 2
+
+/**
+ * How long a stream has to play before its earlier troubles are forgotten.
+ *
+ * The retries are for one incident. They used to be counted over the whole
+ * sitting, so a channel that hiccuped at half past eight and again at ten was
+ * treated as a channel that had failed twice in a row, and struck off.
+ */
+const SETTLED_AFTER_MS = 30_000
 
 /**
  * How often the element's clock is checked.
@@ -199,6 +209,18 @@ export function useStream({
     let attempt = 0
 
     /**
+     * True from the moment a failure is noticed until another stream is in the
+     * element.
+     *
+     * Closing the old session makes the element report an error of its own,
+     * about a stream already being replaced. Counting that as a second failure
+     * spent both retries on one hiccup.
+     */
+    let recovering = false
+    let openedAt = Date.now()
+    let failure: PlayerFailure | undefined
+
+    /**
      * Channels this attempt has already watched fail.
      *
      * A stream that opens cleanly and then stops is a failure the main process
@@ -237,8 +259,10 @@ export function useStream({
           subtitleTrack,
           owner: ownerRef.current,
           exclude: dead,
-          allow: allowed
+          allow: allowed,
+          playerError: failure
         })
+        failure = undefined
         if (cancelled) {
           if (result.playing) void invoke('stream:close', result.playing.id)
           return
@@ -264,6 +288,8 @@ export function useStream({
         warningRef.current = session.warning
         playing = session.playingChannelId
         element.src = session.url
+        openedAt = Date.now()
+        recovering = false
 
         subtitleAbort.current?.abort()
         subtitleAbort.current = externalSubtitle
@@ -275,6 +301,8 @@ export function useStream({
         // The element reports an error asynchronously, so success is only
         // confirmed once it actually starts producing frames.
         await element.play().catch(() => undefined)
+        // It failed while starting, and another attempt is already on its way.
+        if (cancelled || recovering) return
 
         setState({
           status: 'playing',
@@ -319,8 +347,20 @@ export function useStream({
      * usually comes back fine when the main process returns re-encoding, and a
      * provider that dropped the connection will often hand over another one.
      */
-    const recover = (): void => {
-      if (cancelled) return
+    const recover = (reason: MediaError | null): void => {
+      if (cancelled || recovering) return
+
+      const afterMs = Date.now() - openedAt
+      if (afterMs >= SETTLED_AFTER_MS) attempt = 0
+      failure = {
+        code: reason?.code ?? null,
+        message: reason?.message || (reason ? 'no detail given' : 'the picture stopped moving'),
+        afterMs
+      }
+      // Set whether or not there is another attempt to come: after the last
+      // one it is what stops the open still in flight from reporting success
+      // over the top of the error.
+      recovering = true
 
       if (autoRetry && attempt < MAX_RETRIES) {
         attempt += 1
@@ -406,11 +446,12 @@ export function useStream({
 
       if (stalled) {
         stall.reset(Date.now())
-        recover()
+        recover(null)
       }
     }, STALL_POLL_MS)
 
-    element.addEventListener('error', recover)
+    const onError = (): void => recover(element.error)
+    element.addEventListener('error', onError)
     void open()
 
     return () => {
@@ -420,7 +461,7 @@ export function useStream({
       answer.current = null
       if (retryTimer.current) clearTimeout(retryTimer.current)
       subtitleAbort.current?.abort()
-      element.removeEventListener('error', recover)
+      element.removeEventListener('error', onError)
       element.removeAttribute('src')
       element.load()
       closeSession()

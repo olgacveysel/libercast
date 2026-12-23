@@ -12,7 +12,7 @@ import * as catalog from '@main/db/repo/catalog'
 import { rejectAlternate, unrejectAlternate } from '@main/db/repo/failoverRejects'
 import { getSettings, setSettings } from '@main/db/repo/settings'
 import { binaries, resetBinaryCache } from '@main/media/binaries'
-import { openStream } from '@main/media/openStream'
+import { needsReencode, openStream } from '@main/media/openStream'
 import { streamServer } from '@main/media/streamServer'
 import {
   findAlternates,
@@ -244,6 +244,41 @@ async function main(): Promise<void> {
   check('and the warning says what the provider said',
     alone.session.warning?.includes('403') === true, alone.session.warning)
   streamServer.close(alone.session.id)
+
+  /*
+   * The player strikes a source off after its second failure. When that source
+   * is the only one, the list of things to try came out empty and the user was
+   * told "that stream could not be opened" with nothing having been tried.
+   */
+  const triedBefore = asked.dead.length
+  const again = played(
+    await openStream({ source: { type: 'channel', id: lonely.id }, owner: 'test', exclude: [lonely.id] })
+  )
+  check('the only source is tried again rather than given up on',
+    asked.dead.length > triedBefore, { before: triedBefore, after: asked.dead.length })
+  check('and playing it is not reported as a switch', again.switched === null, again.switched)
+  check('and what the provider said still comes through',
+    again.session.warning?.includes('403') === true, again.session.warning)
+  streamServer.close(again.session.id)
+
+  console.log('\nWhen the player could not decode what it was given')
+  const early = { code: 3, message: 'PIPELINE_ERROR_DECODE', afterMs: 700 }
+  check('an early decode failure asks for a re-encode', needsReencode(early))
+  check('a late one does not: that is one damaged moment', !needsReencode({ ...early, afterMs: 90_000 }))
+  check('nor does a stall', !needsReencode({ code: null, message: 'the picture stopped moving', afterMs: 9_000 }))
+  check('nor a stream that never arrived', !needsReencode({ ...early, code: 4 }))
+  check('nor an ordinary first open', !needsReencode(undefined))
+
+  const goodOne = catalog.queryChannels({ playlistId: backup.id, kind: 'live', limit: 50 })
+    .find((c) => c.name === 'Lumen Channel')!
+  const copied = played(await openStream({ source: { type: 'channel', id: goodOne.id }, owner: 'test' }))
+  check('a stream that decodes is copied', copied.session.pipeline === 'direct copy', copied.session.pipeline)
+  const redone = played(
+    await openStream({ source: { type: 'channel', id: goodOne.id }, owner: 'test', playerError: early })
+  )
+  check('and re-encoded once the player has refused it', redone.session.pipeline.includes('h264 →') || redone.session.pipeline.includes('re-encoding'),
+    redone.session.pipeline)
+  streamServer.close(redone.session.id)
 
   console.log('\nA name that is close but not the same')
 

@@ -40,6 +40,18 @@ const BUNDLES = [
     ]
   },
   {
+    entry: 'test/browser/reopen-backend.ts',
+    out: `${cache}/verify-reopen/backend.cjs`,
+    args: [
+      '--alias:@main=./src/main',
+      '--alias:@shared=./src/shared',
+      '--external:electron',
+      '--external:better-sqlite3',
+      '--external:ffmpeg-static',
+      '--external:ffprobe-static'
+    ]
+  },
+  {
     entry: 'src/renderer/src/features/player/stall.ts',
     out: `${cache}/verify-stall/stall.cjs`,
     args: []
@@ -90,6 +102,7 @@ const HARNESSES = [
   'verify-detached',
   'verify-stall',
   'verify-player',
+  'verify-reopen',
   'verify-i18n',
   'verify-merged',
   'verify-updates',

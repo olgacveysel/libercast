@@ -42,6 +42,11 @@ export interface SessionSpec {
   playlistId?: number | null
   /** Play a live channel on assumption rather than spending a probe on it. */
   frugal?: boolean
+  /**
+   * The player could not decode this stream as sent, so do not copy it again.
+   * Remembered for the rest of the session, like a refusal by the muxer.
+   */
+  reencode?: boolean
   userAgent?: string | null
   referrer?: string | null
   seekSecs?: number
@@ -197,6 +202,11 @@ export class StreamServer {
     const resolved = await this.resolveUrl(spec)
     const url = resolved.url
     const probe = resolved.probe
+
+    if (spec.reencode && !this.degraded.has(streamKey(url))) {
+      this.degraded.add(streamKey(url))
+      log.info(`${spec.label}: the player could not decode it as sent; re-encoding from now on`)
+    }
 
     const audioIndex = chooseAudio(probe.tracks.audio, spec.audioTrack, spec.preferredAudioLanguages)
 
@@ -668,6 +678,22 @@ export class StreamServer {
 
     child.on('exit', (code) => {
       const detail = stderr.trim()
+
+      /*
+       * An ending nobody asked for, even when ffmpeg said nothing about it.
+       *
+       * Only exits that came with an explanation used to be logged. A crash
+       * comes with none, and neither does a provider closing a live stream
+       * politely — so both left a log in which everything had gone well.
+       * `kill` lets go of the child before stopping it, which is how a death
+       * we caused is told from one we did not.
+       */
+      if (session.child === child && !detail && (code !== 0 || session.isLive)) {
+        log.warn(
+          `ffmpeg ended on its own for ${session.label} after ` +
+            `${((Date.now() - startedAt) / 1000).toFixed(1)}s, code ${code ?? 'none'}, saying nothing`
+        )
+      }
 
       if (code !== 0 && code !== null && detail) {
         log.warn(`ffmpeg exited ${code} for ${session.label}`, detail.split('\n').slice(-3).join(' | '))

@@ -1,4 +1,10 @@
-import type { AlternateChoice, AlternateOffer, StreamRequest, SwitchedSource } from '@shared/types'
+import type {
+  AlternateChoice,
+  AlternateOffer,
+  PlayerFailure,
+  StreamRequest,
+  SwitchedSource
+} from '@shared/types'
 import { getChannel } from '@main/db/repo/catalog'
 import { getPlaylist } from '@main/db/repo/playlists'
 import { clearHealth } from '@main/db/repo/health'
@@ -110,6 +116,14 @@ export async function openStream(request: StreamRequest): Promise<OpenResult> {
   const requested = request.source.type === 'channel' ? describeChannel(request.source.id) : null
   const skipRequested = requested !== null && dead.includes(requested.channelId)
 
+  if (request.playerError) {
+    const { code, message, afterMs } = request.playerError
+    log.warn(
+      `the player gave up on ${requested?.channelName ?? 'the stream'} after ` +
+        `${(afterMs / 1000).toFixed(1)}s: ${code === null ? message : `error ${code} ${message}`}`
+    )
+  }
+
   const chain: Candidate[] = []
   if (requested !== null && !skipRequested) chain.push(requested)
   else if (requested === null) {
@@ -157,6 +171,17 @@ export async function openStream(request: StreamRequest): Promise<OpenResult> {
     }
   }
 
+  /*
+   * Nothing else carries this channel, so the one that failed is tried again.
+   *
+   * The player strikes a source off after its second failure so that the next
+   * attempt comes from somewhere else. With no somewhere else the list was
+   * empty, the loop below never ran, and the user was told "that stream could
+   * not be opened" about a channel nobody had just tried to open. A provider
+   * that dropped the connection twice will usually give a third one.
+   */
+  if (chain.length === 0 && offers.length === 0 && requested !== null) chain.push(requested)
+
   let firstError: unknown = null
 
   for (const [index, candidate] of chain.entries()) {
@@ -171,6 +196,7 @@ export async function openStream(request: StreamRequest): Promise<OpenResult> {
         isLive: provider.isLive,
         playlistId: candidate.channelId === -1 ? null : getChannel(candidate.channelId)?.playlistId ?? null,
         frugal: settings.singleConnection,
+        reencode: needsReencode(request.playerError),
         userAgent: provider.userAgent,
         referrer: provider.referrer,
         seekSecs: request.seekSecs,
@@ -203,7 +229,7 @@ export async function openStream(request: StreamRequest): Promise<OpenResult> {
       // Nothing was switched if the first link in the chain played, and there
       // is nothing to report when the caller never named a channel.
       const switched =
-        index === 0 && !skipRequested
+        candidate.channelId === requested?.channelId || (index === 0 && !skipRequested)
           ? null
           : requested === null
             ? null
@@ -269,6 +295,26 @@ export async function openStream(request: StreamRequest): Promise<OpenResult> {
   }
 
   throw firstError ?? new Error('That stream could not be opened')
+}
+
+/** `MediaError.MEDIA_ERR_DECODE`. The constant itself exists only in a page. */
+const DECODE_ERROR = 3
+
+/** A decode failure later than this is a damaged moment, not an unplayable stream. */
+const EARLY_FAILURE_MS = 20_000
+
+/**
+ * Whether the last attempt died in a way only re-encoding will fix.
+ *
+ * Broadcast H.264 is often sent without a clean starting point: each group of
+ * pictures refers back to the one before, and whoever tunes in has not got the
+ * one before. ffmpeg and most players carry on past that. Chromium treats it
+ * as fatal, so a copied stream dies within a second on most attempts, plays on
+ * a lucky one, and is fine in every other application. ffmpeg's own decoder
+ * tolerates it, which is why re-encoding is the cure.
+ */
+export function needsReencode(failure: PlayerFailure | undefined): boolean {
+  return failure !== undefined && failure.code === DECODE_ERROR && failure.afterMs < EARLY_FAILURE_MS
 }
 
 /** Films and episodes live in the channels table too, and have no counterpart. */
