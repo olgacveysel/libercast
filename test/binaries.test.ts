@@ -53,7 +53,19 @@ if (process.platform !== 'linux') {
   check('one that crashes reading a broadcast stream is passed over',
     chosenFrom(pretend('case "$*" in *pipe:0*) kill -SEGV $$;; esac; exit 0')) !== 'configured folder')
 
+  /*
+   * The bundled build must not even be tried when the system has one. Trying
+   * it crashes it, and Ubuntu reports that to the user as LiberCast closing.
+   */
   setFfmpegOverride(null)
+  const path = process.env.PATH
+  process.env.PATH = pretend('exit 0')
+  resetBinaryCache()
+  const preferred = binaries().source
+  process.env.PATH = path
+  check('the system ffmpeg is taken before the bundled one', preferred.ffmpeg === 'system PATH', preferred)
+  check('and so is its ffprobe', preferred.ffprobe === 'system PATH', preferred)
+
   resetBinaryCache()
   const { ffmpeg, source } = binaries()
   console.log(`  this system uses: ${source.ffmpeg} (${ffmpeg ?? 'none'})`)

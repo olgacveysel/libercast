@@ -139,13 +139,22 @@ function candidates(kind: BinaryKind): Candidate[] {
     if (override.toLowerCase().includes(kind)) list.push({ path: override, source: 'configured path' })
   }
 
-  list.push({
+  const bundled: Candidate = {
     path: unpacked(kind === 'ffmpeg' ? (ffmpegStatic as string | null) : ffprobeStatic.path),
     source: 'bundled'
-  })
-  list.push({ path: onPath(kind), source: 'system PATH' })
+  }
+  const system: Candidate = { path: onPath(kind), source: 'system PATH' }
 
-  return list
+  /*
+   * On Linux the system's own copy comes first, so that the bundled one is not
+   * run at all when there is something better.
+   *
+   * Finding out that the bundled build crashes means letting it crash, and a
+   * desktop that watches for crashes tells the user about it: every launch
+   * opened with "LiberCast has closed unexpectedly" over a LiberCast that was
+   * running perfectly well.
+   */
+  return process.platform === 'linux' ? [...list, system, bundled] : [...list, bundled, system]
 }
 
 export function binaries(): BinaryResolution {
