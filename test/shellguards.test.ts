@@ -88,5 +88,19 @@ check(
   unguarded.map((p) => p.slice(root.length + 1))
 )
 
+/*
+ * On Wayland `ready-to-show` may never come for a window that is still hidden,
+ * so a window waiting only for that is a program with no window.
+ */
+console.log('\nEvery window gets shown')
+const waiting = ['src/main/window.ts', 'src/main/windows/detached.ts'].map((file) => ({
+  file,
+  source: readFileSync(join(root, file), 'utf8')
+}))
+check('no window waits on ready-to-show alone',
+  waiting.every(({ source }) => !/on\('ready-to-show', \(\) => window\.show\(\)\)/.test(source)))
+check('and each is handed to the one function that has a fallback',
+  waiting.every(({ source }) => source.includes('  showWhenDrawn(window)')))
+
 console.log(failures === 0 ? '\nAll checks passed.\n' : `\n${failures} check(s) failed.\n`)
 process.exit(failures === 0 ? 0 : 1)

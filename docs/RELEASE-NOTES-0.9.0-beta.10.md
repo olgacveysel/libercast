@@ -32,6 +32,10 @@ now notices, and uses the ffmpeg your distribution provides. The `.deb`
 installs it for you. **With the AppImage, install it yourself**, for example
 `sudo apt install ffmpeg`.
 
+On desktops running Wayland, now the default on Ubuntu, LiberCast could start
+without ever showing its window. It shows it now, and it has its icon in the
+menu.
+
 ## Recording no longer quietly costs you the picture
 
 An IPTV account is sold by the connection, and most allow one or two. Playing a

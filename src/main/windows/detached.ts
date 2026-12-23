@@ -9,7 +9,7 @@ import {
   type DisplayInfo
 } from '@shared/detached'
 import { createLogger } from '@main/util/logger'
-import { getMainWindow, guardWindow } from '@main/window'
+import { getMainWindow, guardWindow, showWhenDrawn } from '@main/window'
 
 const log = createLogger('detached')
 
@@ -94,7 +94,7 @@ export function openDetached(channelId: number, tile: number): void {
 
   windows.set(tile, window)
 
-  window.on('ready-to-show', () => window.show())
+  showWhenDrawn(window)
 
   // The same rules as the main window, from the same function. This window
   // used to keep its own copy of the unhardened original.

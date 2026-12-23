@@ -4,14 +4,36 @@ import { app, BrowserWindow, shell } from 'electron'
 import { is } from '@electron-toolkit/utils'
 
 /**
- * Packaged builds get the icon from the executable itself; a dev run does not,
- * and shows Electron's default instead. Pointing at the source file covers both.
+ * A packaged Windows build gets the icon from the executable itself. A dev run
+ * does not, and neither does Linux, where an executable has no icon to give.
  */
 function windowIcon(): string | undefined {
-  return app.isPackaged ? undefined : join(__dirname, '../../resources/icon.png')
+  return app.isPackaged && process.platform === 'win32' ? undefined : join(__dirname, '../../resources/icon.png')
 }
 
 const log = createLogger('window')
+
+/**
+ * Shows a window once it has something in it, and shows it regardless.
+ *
+ * Windows are created hidden so that nobody sees an empty frame, and
+ * `ready-to-show` is the cue. On Wayland the cue can depend on the window
+ * being on screen, which is waiting for the cue: the application ran, the page
+ * loaded, and there was no window. The page having loaded is the same news by
+ * another route, a moment later, so whichever comes first is taken.
+ */
+export function showWhenDrawn(window: BrowserWindow): void {
+  let shown = false
+  const show = (): void => {
+    if (shown || window.isDestroyed()) return
+    shown = true
+    window.show()
+  }
+  window.once('ready-to-show', show)
+  window.webContents.once('did-finish-load', show)
+  // A page that will not load still has to be seen not loading.
+  window.webContents.once('did-fail-load', show)
+}
 
 let mainWindow: BrowserWindow | null = null
 
@@ -44,7 +66,7 @@ export function createWindow(): BrowserWindow {
 
   mainWindow = window
 
-  window.on('ready-to-show', () => window.show())
+  showWhenDrawn(window)
 
   const notifyMaximized = (): void => {
     window.webContents.send('window:maximizedChanged', window.isMaximized())

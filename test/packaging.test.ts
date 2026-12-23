@@ -207,5 +207,14 @@ for (const [label, list] of [
   check(`${label}: carries every exclusion the top-level list has`, missing.length === 0, missing)
 }
 
+/*
+ * Linux desktops look for icons only in the size folders their theme lists.
+ * One 1024 px file went into a folder nothing reads, and the menu was blank.
+ */
+console.log('\nThe Linux icon')
+const sizes = readdirSync(join(root, 'resources/icons')).map((name) => Number(/^(\d+)x\1\.png$/.exec(name)?.[1]))
+check('is there at the sizes a menu asks for', [16, 32, 48, 128, 256].every((n) => sizes.includes(n)), sizes)
+check('with none too large to be found', sizes.every((n) => n <= 512), sizes)
+
 console.log(failures === 0 ? '\nAll checks passed.\n' : `\n${failures} check(s) failed.\n`)
 process.exit(failures === 0 ? 0 : 1)

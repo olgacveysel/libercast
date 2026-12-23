@@ -21,6 +21,9 @@ const log = createLogger('app')
 
 // A second instance would fight over the SQLite file; focus the first instead.
 if (!app.requestSingleInstanceLock()) {
+  // Said out loud, because from a terminal this looks exactly like a program
+  // that does not start: no window, no message, and a successful exit.
+  console.log('LiberCast is already running; showing that window instead.')
   app.quit()
 } else {
   bootstrap()

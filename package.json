@@ -6,6 +6,7 @@
   "author": "Veysel Olgac",
   "homepage": "https://github.com/olgacveysel/libercast",
   "main": "./out/main/index.js",
+  "desktopName": "libercast.desktop",
   "engines": {
     "node": ">=22"
   },

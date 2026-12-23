@@ -30,3 +30,6 @@ exports.guardWindow = (window) => {
 }
 
 exports.isWebLink = (value) => /^https?:\/\//i.test(value)
+
+/** The real one has fallbacks for Wayland; here the ordinary cue is enough. */
+exports.showWhenDrawn = (window) => window.once('ready-to-show', () => window.show())

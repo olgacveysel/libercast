@@ -225,7 +225,13 @@ portable:
   artifactName: ${productName}-${version}-portable.${ext}
 
 linux:
-  icon: resources/icon.png
+  # A folder of sizes, not one large image. Desktops look for icons only in the
+  # size folders their theme lists, which stop at 512; the single 1024 px file
+  # was installed where nothing looks, so the menu showed a blank.
+  icon: resources/icons
+  # Tells the running window and the menu entry that they are the same thing.
+  # The name itself is `desktopName` in package.json.
+  syncDesktopName: true
   # Required by the deb target. The GitHub noreply address rather than a
   # personal or work one: this string is embedded in a package that anyone can
   # download and read.
