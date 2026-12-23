@@ -24,6 +24,14 @@ Three faults around it made it worse, and are fixed too:
 
 When a channel really is refused, you now see the provider's reason.
 
+## Linux: live channels play
+
+The ffmpeg shipped in the Linux packages crashes on current distributions,
+including Ubuntu 24.04, as soon as it is given a provider's address. LiberCast
+now notices, and uses the ffmpeg your distribution provides. The `.deb`
+installs it for you. **With the AppImage, install it yourself**, for example
+`sudo apt install ffmpeg`.
+
 ## Recording no longer quietly costs you the picture
 
 An IPTV account is sold by the connection, and most allow one or two. Playing a

@@ -220,9 +220,11 @@ MPEG-2 video) is re-encoded, so the common case costs almost no CPU.
 
 **A binary that starts is not a binary that works.** ffmpeg is resolved from a
 configured folder, then the bundled copy, then `PATH`, and each candidate has to
-survive a `-version` run before it is accepted. This is not hypothetical: the
-bundled static build segfaults while demuxing MPEG-TS on some Linux hosts, and on
-Windows antivirus quarantine is the usual cause. When nothing works the UI says
+survive a `-version` run before it is accepted. On Linux it also has to look up
+a hostname and read a broadcast stream, because the bundled static build crashes
+on both wherever the system's C library is newer than its own; the system ffmpeg
+is used there instead, and the `.deb` asks for it. On Windows antivirus
+quarantine is the usual cause of a refusal. When nothing works the UI says
 so and points at the setting, rather than showing a black screen.
 
 **One ffmpeg carries the subtitles too.** Selecting a text subtitle adds a

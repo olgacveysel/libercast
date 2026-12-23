@@ -303,9 +303,11 @@ linux:
       arch: [x64]
   artifactName: ${productName}-${version}-${arch}.${ext}
 deb:
-  # ffmpeg is bundled, so the only dependencies are what Electron itself needs
-  # on a desktop that might not have them.
+  # What Electron itself needs on a desktop that might not have it, and ffmpeg:
+  # the bundled static build crashes on systems with a newer C library than its
+  # own, and the application then uses the system's. See media/binaries.ts.
   depends:
+    - ffmpeg
     - libgtk-3-0
     - libnotify4
     - libnss3
