@@ -14,6 +14,7 @@ import { buildHeaders } from '@main/util/http'
 import { createLogger, errorMessage } from '@main/util/logger'
 import { resolveProviderStream } from './resolve'
 import { connections } from './connections'
+import { awake } from '@main/util/awake'
 
 const log = createLogger('downloader')
 
@@ -256,6 +257,7 @@ class Downloader {
     const job = this.jobs.get(download.id)
     if (!job) return
     const controller = job.controller
+    const mayNowSleep = awake.hold(`downloading ${download.title}`)
 
     let filePath = download.filePath
     let startAt: number
@@ -355,6 +357,7 @@ class Downloader {
       }
     } finally {
       job.release()
+      mayNowSleep()
       this.jobs.delete(download.id)
       void this.drain()
     }

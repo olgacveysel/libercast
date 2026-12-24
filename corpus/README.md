@@ -84,7 +84,7 @@ the time-zone decisions and the deliberate boundaries are written down.
 | `names.normalize` | A channel name to its identifying words |
 | `names.same` | Whether two names are the same channel beyond doubt |
 | `names.similarity` | How alike two channel names are, 0 to 1 |
-| `names.best` | Choosing a guide channel, or refusing to |
+| `names.guide` | Choosing a guide channel, or refusing to |
 | `catchup.window` | How far back an archive reaches |
 | `catchup.replay` | Whether a programme can be replayed now |
 | `catchup.start` | The start stamp a panel's archive URL carries |
@@ -108,8 +108,8 @@ similarity score is compared to four places. If your implementation disagrees
 in the fourth place, that is a real difference worth finding, not a rounding
 artefact to widen the tolerance for.
 
-**A refusal is a result.** `names.best` returning null when two candidates are
-too close, and `xmltv.programme` returning null for a programme with no title,
+**A refusal is a result.** `names.guide` refusing when the same name exists in
+several countries, and `xmltv.programme` returning null for a programme with no title,
 are the behaviour — not gaps in the cases. A guide that is confidently wrong
 is harder to diagnose than one that is empty, because nobody thinks to doubt
 it.

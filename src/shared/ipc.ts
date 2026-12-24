@@ -156,7 +156,7 @@ export interface IpcContract {
   'epg:state': { req: number; res: EpgState | null }
   'epg:matchRows': { req: { playlistId: number; onlyUnmatched: boolean }; res: EpgMatchRow[] }
   'epg:suggestions': { req: { playlistId: number; channelName: string }; res: EpgMatchSuggestion[] }
-  'epg:setOverride': { req: { channelId: number; epgChannelId: string | null }; res: void }
+  'epg:setOverride': { req: { channelId: number; epgChannelId: string | null; sourceId: number | null }; res: void }
   'epg:autoMatch': { req: number; res: EpgAutoMatchResult }
   'epg:guideChannels': { req: number; res: EpgGuideChannel[] }
   'epg:guide': {
@@ -164,7 +164,7 @@ export interface IpcContract {
     res: GuideWindow
   }
   'epg:channelProgrammes': {
-    req: { epgChannelId: string; from: number; to: number }
+    req: { sourceId: number; epgChannelId: string; from: number; to: number }
     res: EpgProgram[]
   }
 

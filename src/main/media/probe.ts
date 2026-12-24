@@ -4,6 +4,7 @@ import type { StreamCodecs, InputOptions } from './args'
 import { binaries } from './binaries'
 import { buildProbeArgs, looksLikeBadOption, rejectOption } from './args'
 import { languageName, normalizeLanguage } from './languages'
+import { createHash } from 'node:crypto'
 import { readProbe, writeProbe } from '@main/db/repo/probeCache'
 import { createLogger, errorMessage } from '@main/util/logger'
 
@@ -111,7 +112,18 @@ export function setStoredProbesEnabled(enabled: boolean): void {
 }
 const PROBE_TIMEOUT_MS = 15_000
 
-/** Cache key that never contains credentials. */
+/**
+ * The key as it goes into the database.
+ *
+ * Host and path identify a stream, and on an Xtream panel the path is
+ * `/live/<username>/<password>/<id>.ts`. In memory that is no worse than the
+ * address itself; on disk it was the password in readable form.
+ */
+function storedKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex')
+}
+
+/** Host and path, without the query. Still private: see `storedKey`. */
 function keyOf(url: string): string {
   try {
     const parsed = new URL(url)
@@ -367,7 +379,7 @@ export function clearProbeCache(): void {
  */
 function readStored(key: string): ProbeResult | null {
   try {
-    return readProbe<ProbeResult>(key)
+    return readProbe<ProbeResult>(storedKey(key))
   } catch {
     return null
   }
@@ -375,7 +387,7 @@ function readStored(key: string): ProbeResult | null {
 
 function writeStored(key: string, result: ProbeResult, isLive: boolean): void {
   try {
-    writeProbe(key, result, isLive)
+    writeProbe(storedKey(key), result, isLive)
   } catch {
     // Not being able to remember is not a reason to fail the playback.
   }

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session } from 'electron'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { closeDb, getDb } from './db'
+import { closeDb, getDb, guideWasCleared } from './db'
 import { getSettings } from './db/repo/settings'
 import { registerIpcHandlers } from './ipc'
 import { setFfmpegOverride } from './media/binaries'
@@ -9,6 +9,7 @@ import { recorder } from './media/recorder'
 import { scheduler } from './media/scheduler'
 import { reminderScheduler } from './epgReminders'
 import { autoRefresh } from './autoRefresh'
+import { matchEverySource } from './sources/guideMatching'
 import { streamServer } from './media/streamServer'
 import { connections } from '@main/media/connections'
 import { credentialStorage } from './secure/credentials'
@@ -154,6 +155,8 @@ function bootstrap(): void {
     // after that. Deliberately after the window exists, so a slow or refused
     // request never delays the application appearing.
     main.webContents.once('did-finish-load', () => {
+      if (guideWasCleared()) void matchEverySource()
+
       void checkOnLaunch()
         .then((update) => {
           if (update) main.webContents.send('updates:available', update)

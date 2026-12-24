@@ -18,7 +18,8 @@ import { rejectAlternate } from '@main/db/repo/failoverRejects'
 import { credentialStorage, deletePassword, setPassword } from '@main/secure/credentials'
 import * as parental from '@main/secure/parental'
 import { accountFor, syncPlaylist, testSource } from '@main/sources'
-import { autoMatch, refreshEpg, suggestionsFor } from '@main/sources/epg'
+import { refreshEpg } from '@main/sources/epg'
+import { matchEverySource, matchGuides, suggestionsFor } from '@main/sources/guideMatching'
 import { movieInfo, nextEpisodeOf, previousEpisodeOf, seriesDetail } from '@main/sources/vod'
 import { binaries, hasFfmpeg, setFfmpegOverride } from '@main/media/binaries'
 import { autoRefresh } from '@main/autoRefresh'
@@ -95,6 +96,8 @@ export function registerIpcHandlers(): void {
   handle('playlists:remove', (id: number) => {
     deletePassword(id)
     playlists.removePlaylist(id)
+    // Other sources may have been using its guide.
+    void matchEverySource()
   })
 
   handle('playlists:test', (draft: PlaylistDraft) => testSource(draft))
@@ -285,22 +288,27 @@ export function registerIpcHandlers(): void {
 
   /* ---------------- guide ---------------- */
 
-  handle('epg:refresh', (playlistId: number) => refreshEpg(playlistId))
+  handle('epg:refresh', async (playlistId: number) => {
+    const result = await refreshEpg(playlistId)
+    // Sources without a guide of their own may find their channels in this one.
+    void matchEverySource()
+    return result
+  })
   handle('epg:state', (playlistId: number) => epgRepo.getState(playlistId))
 
   handle('epg:matchRows', ({ playlistId, onlyUnmatched }) =>
     epgRepo.matchRows(playlistId, onlyUnmatched)
   )
   handle('epg:suggestions', ({ playlistId, channelName }) => suggestionsFor(playlistId, channelName))
-  handle('epg:setOverride', ({ channelId, epgChannelId }) =>
+  handle('epg:setOverride', ({ channelId, epgChannelId, sourceId }) =>
     // A choice made here is manual by definition, so auto-matching leaves it be.
-    epgRepo.setOverride(channelId, epgChannelId, false)
+    epgRepo.setOverride(channelId, epgChannelId, sourceId)
   )
-  handle('epg:autoMatch', (playlistId: number) => autoMatch(playlistId))
+  handle('epg:autoMatch', (playlistId: number) => matchGuides([playlistId]))
   handle('epg:guideChannels', (playlistId: number) => epgRepo.listGuideChannels(playlistId))
   handle('epg:guide', ({ query, startsAt, endsAt }) => epgRepo.guideWindow(query, startsAt, endsAt))
-  handle('epg:channelProgrammes', ({ epgChannelId, from, to }) =>
-    epgRepo.programmesForChannel(epgChannelId, from, to)
+  handle('epg:channelProgrammes', ({ sourceId, epgChannelId, from, to }) =>
+    epgRepo.programmesForChannel(sourceId, epgChannelId, from, to)
   )
 
   /* ---------------- global search ---------------- */

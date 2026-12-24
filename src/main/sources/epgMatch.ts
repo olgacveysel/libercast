@@ -1,23 +1,14 @@
 /**
- * Matching provider channels to XMLTV guide channels.
+ * How alike two channel names are.
  *
- * The guide only works when a channel's `tvg-id` equals an id in the XMLTV
- * feed. Providers get this wrong constantly — empty ids, ids that changed, or a
- * feed from a different source entirely — and the symptom is an empty guide
- * with nothing to explain it. When the ids do not line up, names are the only
- * thing left to match on.
+ * Decides which streams count as the same channel, for grouping and for
+ * stand-ins during playback, and orders the guide channels offered for picking
+ * by hand. Choosing a guide without asking is `guideMatch`, which is stricter.
  */
 
 export interface EpgCandidate {
   epgChannelId: string
   displayName: string
-}
-
-export interface MatchResult {
-  epgChannelId: string
-  displayName: string
-  /** 0..1. Above ACCEPT_SCORE the match is applied without asking. */
-  score: number
 }
 
 /**
@@ -200,52 +191,14 @@ export function similarity(a: string, b: string): number {
   return Math.max(jaccard, dice * 0.9)
 }
 
-/** At or above this, a match is applied without asking the user. */
-export const ACCEPT_SCORE = 0.82
-
-/**
- * The best candidate must beat the runner-up by this much. Two channels scoring
- * 0.84 and 0.83 means the name is ambiguous, and guessing there produces a
- * guide that is confidently wrong — worse to debug than one that is empty.
- */
-export const AMBIGUITY_MARGIN = 0.06
-
-export function bestMatch(name: string, candidates: EpgCandidate[]): MatchResult | null {
-  let best: MatchResult | null = null
-  let runnerUp = 0
-
-  for (const candidate of candidates) {
-    const score = similarity(name, candidate.displayName)
-    if (score <= 0) continue
-
-    if (!best || score > best.score) {
-      if (best) runnerUp = best.score
-      best = { epgChannelId: candidate.epgChannelId, displayName: candidate.displayName, score }
-    } else if (score > runnerUp) {
-      runnerUp = score
-    }
-  }
-
-  if (!best) return null
-
-  // A perfect match cannot be ambiguous, however many others tie with it.
-  if (best.score < 1 && best.score - runnerUp < AMBIGUITY_MARGIN) return null
-
-  return best
-}
-
 /** Candidates ordered by how well they match, for the manual override list. */
-export function rankCandidates(
+export function rankCandidates<T extends EpgCandidate>(
   name: string,
-  candidates: EpgCandidate[],
+  candidates: T[],
   limit = 20
-): MatchResult[] {
+): (T & { score: number })[] {
   return candidates
-    .map((candidate) => ({
-      epgChannelId: candidate.epgChannelId,
-      displayName: candidate.displayName,
-      score: similarity(name, candidate.displayName)
-    }))
+    .map((candidate) => ({ ...candidate, score: similarity(name, candidate.displayName) }))
     .filter((result) => result.score > 0.1)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)

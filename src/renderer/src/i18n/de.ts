@@ -530,6 +530,7 @@ export const de: Record<TranslationKey, string> = {
   'guide.noneMatched':
     '{count} Sendungen geladen, aber keine passte zu einem Sender — die Programm-IDs decken sich nicht mit dieser Liste.',
   'guide.matchedSummary': '{count} Sender zugeordnet · aktualisiert {when}',
+  'guide.matchedElsewhere': '{count} Sender in den Programmdaten deiner anderen Quellen gefunden',
   'guide.fixMatching': 'Zuordnung korrigieren',
   'guide.refreshEpg': 'EPG aktualisieren',
   'guide.downloading': 'Wird geladen…',
@@ -548,13 +549,15 @@ export const de: Record<TranslationKey, string> = {
 
   /* Guide matching */
   'guide.matchingBody':
-    'Ein Sender zeigt nur dann Programmdaten, wenn seine ID im XMLTV-Feed vorkommt. {matched} von {total} sind zugeordnet. Der Rest lässt sich über den Namen zuordnen oder von Hand wählen.',
+    'Ein Sender zeigt nur dann Programmdaten, wenn er in einem Programmführer vorkommt. {matched} von {total} sind zugeordnet. Der Rest lässt sich über den Namen zuordnen oder von Hand wählen.',
   'guide.needsFixing': 'Zu korrigieren ({count})',
   'guide.allCount': 'Alle ({count})',
   'guide.matchByName': 'Über Namen zuordnen',
   'guide.matchedOne': '1 Sender über den Namen zugeordnet.',
   'guide.matchedMany': '{count} Sender über den Namen zugeordnet.',
-  'guide.matchedAmbiguous': '{count} waren zu uneindeutig und müssen von Hand gewählt werden.',
+  'guide.matchedBorrowed': '{count} davon nutzen die Programmdaten einer anderen Quelle.',
+  'guide.matchedAmbiguous': '{count} gibt es in mehreren Ländern und müssen von Hand gewählt werden.',
+  'guide.matchedAbsent': '{count} stehen in keinen Programmdaten.',
   'guide.matchedNone':
     'Über den Namen ließ sich nichts Neues zuordnen. Wähle den richtigen Programmsender unten.',
   'guide.allMatched': 'Jeder Sender ist dem Programm zugeordnet.',

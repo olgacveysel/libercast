@@ -7,6 +7,7 @@ import { optimizeDb } from '@main/db'
 import { getPassword } from '@main/secure/credentials'
 import { createLogger, errorMessage } from '@main/util/logger'
 import type { FetchOptions } from '@main/util/http'
+import { matchGuides } from './guideMatching'
 import { loadM3u } from './m3u'
 import { XtreamClient } from './xtream'
 import { StalkerClient, isMacAddress, normalizeMac } from './stalker'
@@ -279,6 +280,11 @@ export async function syncPlaylist(playlistId: number, onProgress: ProgressSink)
       after a sync reads twenty rows or scans the whole catalogue.
     */
     optimizeDb()
+
+    // New channels have no guide until somebody looks for one.
+    await matchGuides([playlistId]).catch((error) =>
+      log.warn('could not match channels to the guide', errorMessage(error))
+    )
     result.durationMs = Date.now() - started
     emit('done', `Done in ${(result.durationMs / 1000).toFixed(1)}s`, 1)
     return result

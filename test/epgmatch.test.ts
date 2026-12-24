@@ -1,10 +1,10 @@
 import { getDb } from '@main/db'
 import { importCatalog } from '@main/db/repo/import'
-import { createPlaylist } from '@main/db/repo/playlists'
+import { createPlaylist, removePlaylist } from '@main/db/repo/playlists'
 import * as catalog from '@main/db/repo/catalog'
 import * as epgRepo from '@main/db/repo/epg'
-import { autoMatch, suggestionsFor } from '@main/sources/epg'
-import { ACCEPT_SCORE, bestMatch, normalizeName, rankCandidates, similarity } from '@main/sources/epgMatch'
+import { matchEverySource, matchGuides, suggestionsFor } from '@main/sources/guideMatching'
+import { normalizeName, rankCandidates, similarity } from '@main/sources/epgMatch'
 import { parseChannelBlock, scanXmltv } from '@main/sources/xmltv'
 import type { ParsedProgramme } from '@main/sources/types'
 
@@ -39,8 +39,8 @@ async function main(): Promise<void> {
   check('identical names score 1', similarity('Civic One', 'Civic One') === 1)
   check('quality suffixes do not matter', similarity('Harbour Sports HD', 'Harbour Sports') === 1)
   check('case and punctuation do not matter', similarity('CIVIC ONE!', 'civic one') === 1)
-  check('a prefix qualifier still matches well', similarity('TR | Alto Sports 2', 'Alto Sports 2') > ACCEPT_SCORE)
-  check('a country suffix still matches', similarity('Alto Sports 2', 'Alto Sports 2 Turkey') > ACCEPT_SCORE)
+  check('a prefix qualifier still matches well', similarity('TR | Alto Sports 2', 'Alto Sports 2') > 0.82)
+  check('a country suffix still matches', similarity('Alto Sports 2', 'Alto Sports 2 Turkey') > 0.82)
 
   // The rule that matters most: numbers identify the channel.
   check('different numbers never match', similarity('Alto Sports 2', 'Alto Sports 4') === 0)
@@ -48,47 +48,12 @@ async function main(): Promise<void> {
   check('a numbered and unnumbered name can still match', similarity('Alto Sports', 'Alto Sports 2') > 0)
   check('unrelated names score low', similarity('Civic One', 'Cartoon Network') < 0.4, similarity('Civic One', 'Cartoon Network'))
 
-  console.log('\nPicking a match')
   const candidates = [
     { epgChannelId: 'alto2.tr', displayName: 'Alto Sports 2 HD' },
     { epgChannelId: 'alto4.tr', displayName: 'Alto Sports 4 HD' },
     { epgChannelId: 'civic1.uk', displayName: 'Civic One' },
     { epgChannelId: 'beacon.us', displayName: 'Beacon International' }
   ]
-
-  check(
-    'picks the right numbered channel',
-    bestMatch('Alto Sports 2 (Hat 1)', candidates)?.epgChannelId === 'alto2.tr',
-    bestMatch('Alto Sports 2 (Hat 1)', candidates)
-  )
-  check(
-    'and not its neighbour',
-    bestMatch('Alto Sports 4 (Hat 1)', candidates)?.epgChannelId === 'alto4.tr'
-  )
-  check('matches across quality suffixes', bestMatch('Civic One FHD', candidates)?.epgChannelId === 'civic1.uk')
-  // `bestMatch` has no acceptance floor of its own — it returns anything
-  // scoring above zero and leaves the decision to `ACCEPT_SCORE` in the
-  // caller. Any two English names share a bigram or two, so asserting null
-  // here only ever passed because the fixture happened to share none; what
-  // actually matters is that an unrelated name never clears the bar that
-  // applies a match.
-  const unrelated = bestMatch('Discovery Science', candidates)
-  check(
-    'an unrelated name never scores highly enough to be applied',
-    unrelated === null || unrelated.score < ACCEPT_SCORE,
-    unrelated
-  )
-
-  // Ambiguity guard: two equally plausible candidates must produce no guess.
-  const twins = [
-    { epgChannelId: 'a', displayName: 'Sports Channel Alpha' },
-    { epgChannelId: 'b', displayName: 'Sports Channel Bravo' }
-  ]
-  check('refuses to guess between near-identical names', bestMatch('Sports Channel', twins) === null)
-  check(
-    'but an exact match wins even with a near twin',
-    bestMatch('Sports Channel Alpha', twins)?.epgChannelId === 'a'
-  )
 
   console.log('\nRanking for the override list')
   const ranked = rankCandidates('Alto Sports 2', candidates)
@@ -185,9 +150,9 @@ async function main(): Promise<void> {
     catalog.queryChannels({ playlistId: playlist.id, limit: 10 }).every((c) => c.now === null)
   )
 
-  const result = autoMatch(playlist.id)
+  const result = await matchGuides([playlist.id])
   check('three channels were matched by name', result.matched === 3, result)
-  check('the local channel could not be', result.ambiguous === 1, result)
+  check('the local channel could not be', result.absent === 1 && result.ambiguous === 0, result)
 
   const after = epgRepo.matchRows(playlist.id, false)
   const alto2 = after.find((r) => r.channelName.includes('Sports 2'))!
@@ -213,22 +178,22 @@ async function main(): Promise<void> {
 
   console.log('\nManual overrides are respected')
   const local = after.find((r) => r.channelName.includes('Local'))!
-  epgRepo.setOverride(local.channelId, 'civic1.uk', false)
+  epgRepo.setOverride(local.channelId, 'civic1.uk', playlist.id)
 
-  const second = autoMatch(playlist.id)
+  const second = await matchGuides([playlist.id])
   check('a re-run does not undo a manual choice', (() => {
     const row = epgRepo.matchRows(playlist.id, false).find((r) => r.channelId === local.channelId)!
     return row.overrideId === 'civic1.uk' && !row.overrideAuto
   })(), second)
 
-  epgRepo.setOverride(alto2.channelId, 'alto4.tr', false)
+  epgRepo.setOverride(alto2.channelId, 'alto4.tr', playlist.id)
   check(
     'a manual override wins over the provider id',
     catalog.queryChannels({ playlistId: playlist.id, limit: 10 }).find((c) => c.name.includes('Sports 2'))
       ?.now?.title === 'Other Match'
   )
 
-  epgRepo.setOverride(alto2.channelId, null, false)
+  epgRepo.setOverride(alto2.channelId, null, null)
   check(
     'clearing an override falls back to the provider id',
     epgRepo.matchRows(playlist.id, false).find((r) => r.channelId === alto2.channelId)?.matched === false
@@ -238,6 +203,77 @@ async function main(): Promise<void> {
   const suggestions = suggestionsFor(playlist.id, 'Alto Sports 2 (Hat 1)')
   check('the best suggestion is first', suggestions[0]?.epgChannelId === 'alto2.tr', suggestions[0])
   check('the wrong number is not suggested', !suggestions.some((s) => s.epgChannelId === 'alto4.tr'))
+
+  console.log('\nSeveral sources')
+  const programme = (source: number, id: string, title: string): void => {
+    epgRepo.insertPrograms(source, [
+      { channelId: id, title, description: null, category: null, startsAt: now - 600_000, endsAt: now + 600_000 }
+    ])
+  }
+  const add = (name: string, channels: ReturnType<typeof mk>[], category = 'Sports'): number => {
+    const { id } = createPlaylist({ name, kind: 'xtream', url: `http://${name}`, username: 'u' })
+    importCatalog(id, 'live', [{ externalId: 'sport', name: category }], channels)
+    return id
+  }
+  const nowOn = (source: number, name: string): string | undefined =>
+    catalog.queryChannels({ playlistId: source, limit: 50 }).find((c) => c.name === name)?.now?.title
+
+  // Two providers that both number their guides, which is what numbering does.
+  const one = add('First', [mk('1', 'DE: Vale News', 'ch7')])
+  const two = add('Second', [mk('1', 'FR: Orion', 'ch7'), mk('2', 'Unlisted', 'ch99')])
+  epgRepo.replaceGuideChannels(one, [{ epgChannelId: 'ch7', displayName: 'Vale News', iconUrl: null }])
+  epgRepo.replaceGuideChannels(two, [{ epgChannelId: 'ch7', displayName: 'FR: Orion', iconUrl: null }])
+  programme(one, 'ch7', 'Vale Tonight')
+  programme(two, 'ch7', 'Le Film')
+
+  check("the same id in two guides is two channels", nowOn(one, 'DE: Vale News') === 'Vale Tonight')
+  check('for the other source as well', nowOn(two, 'FR: Orion') === 'Le Film')
+  const grid = epgRepo.guideWindow({ playlistId: one, limit: 10 }, now - 3_600_000, now + 3_600_000)
+  check('and the grid shows each programme once', grid.rows[0]?.programmes.length === 1, grid.rows[0]?.programmes)
+  const schedule = epgRepo.programmesForChannel(one, 'ch7', now - 3_600_000, now + 3_600_000)
+  check('as does the schedule', schedule.length === 1, schedule)
+
+  // A list with no guide of its own.
+  const bare = add('Bare', [
+    mk('1', 'DE | Vale News FHD', 'ch99'),
+    mk('2', 'TR | Vale News', ''),
+    mk('3', 'FR | Orion HD', ''),
+    mk('4', 'SERIES 24/7 | Orion Nights', '')
+  ])
+  check('a source without a guide has no state', epgRepo.getState(bare) === null)
+  const borrowed = await matchGuides([bare])
+  check('it borrows from the others', borrowed.matched === 2 && borrowed.borrowed === 2, borrowed)
+  check('the guide entry took its country from the channel using it', nowOn(bare, 'DE | Vale News FHD') === 'Vale Tonight')
+  check('and the right one was found for the other', nowOn(bare, 'FR | Orion HD') === 'Le Film')
+  check('another country is left empty', nowOn(bare, 'TR | Vale News') === undefined)
+  check('so is a row that only contains the name', nowOn(bare, 'SERIES 24/7 | Orion Nights') === undefined)
+  check('the guide screen can say so', epgRepo.getState(bare)?.matchedChannels === 2 && epgRepo.getState(bare)?.refreshedAt === null)
+
+  const bareRows = epgRepo.matchRows(bare, false)
+  check('the row names the source it uses', bareRows.find((r) => r.channelName.startsWith('FR'))?.matchedSource === 'Second')
+
+  const offered = suggestionsFor(bare, 'TR | Vale News')
+  check("another source's guide can be picked by hand", offered[0]?.sourceName === 'First', offered[0])
+  const turkish = bareRows.find((r) => r.channelName.startsWith('TR'))!
+  epgRepo.setOverride(turkish.channelId, offered[0]!.epgChannelId, offered[0]!.sourceId)
+  check('and is then shown', nowOn(bare, 'TR | Vale News') === 'Vale Tonight')
+
+  removePlaylist(two)
+  await matchEverySource()
+  check('losing a source clears what was borrowed from it', nowOn(bare, 'FR | Orion HD') === undefined)
+  check('and leaves no trace of it', epgRepo.matchRows(bare, false).find((r) => r.channelName.startsWith('FR'))?.overrideId === null)
+  check('a choice by hand survives every pass', nowOn(bare, 'TR | Vale News') === 'Vale Tonight')
+
+  console.log('\nA very large list')
+  const big = add('Big', Array.from({ length: 50_000 }, (_, i) => mk(String(i), `DE: Channel Number ${i} HD`, '')))
+  let turns = 0
+  const ticker = setInterval(() => (turns += 1), 1)
+  const started = Date.now()
+  const many = await matchGuides([big])
+  clearInterval(ticker)
+  const took = Date.now() - started
+  check(`50,000 channels in ${took} ms`, many.examined === 50_000 && took < 15_000, many)
+  check('and the app got its turns meanwhile', turns > 5, turns)
 }
 
 function mk(externalId: string, name: string, epgChannelId: string) {

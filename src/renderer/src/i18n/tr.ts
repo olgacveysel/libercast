@@ -510,6 +510,7 @@ export const tr: Record<TranslationKey, string> = {
   'guide.noneMatched':
     '{count} program indirildi ama hiçbiri bir kanalla eşleşmedi. Rehberdeki kimlikler bu listeyle örtüşmüyor.',
   'guide.matchedSummary': '{count} kanal eşleşti · {when} güncellendi',
+  'guide.matchedElsewhere': '{count} kanal diğer kaynaklarının rehberinde bulundu',
   'guide.fixMatching': 'Eşleştirmeyi düzelt',
   'guide.refreshEpg': 'EPG’yi yenile',
   'guide.downloading': 'İndiriliyor…',
@@ -527,13 +528,15 @@ export const tr: Record<TranslationKey, string> = {
 
   /* Guide matching */
   'guide.matchingBody':
-    'Bir kanal, ancak kimliği XMLTV akışında yer alıyorsa rehber verisi gösterir. {total} kanaldan {matched} tanesi eşleşti. Geri kalanlar ada göre eşleştirilebilir ya da elle seçilebilir.',
+    'Bir kanal, ancak bir rehberde yer alıyorsa rehber verisi gösterir. {total} kanaldan {matched} tanesi eşleşti. Geri kalanlar ada göre eşleştirilebilir ya da elle seçilebilir.',
   'guide.needsFixing': 'Düzeltilecek ({count})',
   'guide.allCount': 'Tümü ({count})',
   'guide.matchByName': 'Ada göre eşleştir',
   'guide.matchedOne': 'Ada göre 1 kanal eşleştirildi.',
   'guide.matchedMany': 'Ada göre {count} kanal eşleştirildi.',
-  'guide.matchedAmbiguous': '{count} tanesi tahmin edilemeyecek kadar belirsizdi; elle seçilmesi gerekiyor.',
+  'guide.matchedBorrowed': '{count} tanesi başka bir kaynağın rehberini kullanıyor.',
+  'guide.matchedAmbiguous': '{count} tanesi birden çok ülkede var; elle seçilmesi gerekiyor.',
+  'guide.matchedAbsent': '{count} tanesi hiçbir rehberde yok.',
   'guide.matchedNone': 'Ada göre yeni bir eşleşme bulunamadı. Aşağıdan doğru rehber kanalını seç.',
   'guide.allMatched': 'Bütün kanallar rehberle eşleşmiş durumda.',
   'guide.noSearchMatch': 'Bu aramayla eşleşen kanal yok.',

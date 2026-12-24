@@ -64,12 +64,16 @@ export function GuideMatching({ playlistId, onClose, onChanged }: Props): JSX.El
       const result = await invoke('epg:autoMatch', playlistId)
       setNotice(
         result.matched > 0
-          ? (result.matched === 1
-              ? t('guide.matchedOne')
-              : t('guide.matchedMany', { count: result.matched })) +
-              (result.ambiguous > 0
-                ? ` ${t('guide.matchedAmbiguous', { count: result.ambiguous })}`
-                : '')
+          ? [
+              result.matched === 1
+                ? t('guide.matchedOne')
+                : t('guide.matchedMany', { count: result.matched }),
+              result.borrowed > 0 ? t('guide.matchedBorrowed', { count: result.borrowed }) : '',
+              result.ambiguous > 0 ? t('guide.matchedAmbiguous', { count: result.ambiguous }) : '',
+              result.absent > 0 ? t('guide.matchedAbsent', { count: result.absent }) : ''
+            ]
+              .filter(Boolean)
+              .join(' ')
           : t('guide.matchedNone')
       )
       reload()
@@ -81,9 +85,13 @@ export function GuideMatching({ playlistId, onClose, onChanged }: Props): JSX.El
     }
   }
 
-  const apply = async (channelId: number, epgChannelId: string | null): Promise<void> => {
+  const apply = async (
+    channelId: number,
+    epgChannelId: string | null,
+    sourceId: number | null
+  ): Promise<void> => {
     try {
-      await invoke('epg:setOverride', { channelId, epgChannelId })
+      await invoke('epg:setOverride', { channelId, epgChannelId, sourceId })
       setSelected(null)
       reload()
       onChanged()
@@ -148,7 +156,7 @@ export function GuideMatching({ playlistId, onClose, onChanged }: Props): JSX.El
             itemHeight={ROW_HEIGHT}
             keyOf={(row) => row.channelId}
             renderItem={(row) => (
-              <MatchRow row={row} onPick={() => setSelected(row)} onClear={() => void apply(row.channelId, null)} />
+              <MatchRow row={row} onPick={() => setSelected(row)} onClear={() => void apply(row.channelId, null, null)} />
             )}
           />
         )}
@@ -159,7 +167,7 @@ export function GuideMatching({ playlistId, onClose, onChanged }: Props): JSX.El
           playlistId={playlistId}
           row={selected}
           onClose={() => setSelected(null)}
-          onPick={(epgChannelId) => void apply(selected.channelId, epgChannelId)}
+          onPick={(choice) => void apply(selected.channelId, choice.epgChannelId, choice.sourceId)}
         />
       )}
     </div>
@@ -189,6 +197,7 @@ function MatchRow({
           {row.matched ? (
             <>
               <span className="matchrow__ok">✓ {row.matchedName ?? t('guide.matched')}</span>
+              {row.matchedSource && <span className="matchrow__tag">{row.matchedSource}</span>}
               {row.overrideId && (
                 <span className="matchrow__tag">
                   {row.overrideAuto ? t('guide.overrideAuto') : t('guide.overrideManual')}
@@ -225,7 +234,7 @@ function SuggestionPicker({
   playlistId: number
   row: EpgMatchRow
   onClose: () => void
-  onPick: (epgChannelId: string) => void
+  onPick: (choice: EpgMatchSuggestion) => void
 }): JSX.Element {
   const t = useT()
   const [suggestions, setSuggestions] = useState<EpgMatchSuggestion[]>([])
@@ -273,11 +282,14 @@ function SuggestionPicker({
 
             {suggestions.map((suggestion) => (
               <button
-                key={suggestion.epgChannelId}
+                key={`${suggestion.sourceId} ${suggestion.epgChannelId}`}
                 className="mvpick"
-                onClick={() => onPick(suggestion.epgChannelId)}
+                onClick={() => onPick(suggestion)}
               >
                 <span className="mvpick__name">{suggestion.displayName}</span>
+                {suggestion.sourceName && (
+                  <span className="matchrow__tag">{suggestion.sourceName}</span>
+                )}
                 <span className={`matchrow__score ${suggestion.score >= 0.82 ? 'matchrow__score--good' : ''}`}>
                   {Math.round(suggestion.score * 100)}%
                 </span>

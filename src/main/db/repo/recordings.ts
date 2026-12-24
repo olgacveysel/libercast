@@ -99,6 +99,14 @@ export function dueRecordings(now: number): Recording[] {
     .map((r) => toRecording(r as RecordingRow))
 }
 
+/** When the next scheduled recording starts, or null when there is none. */
+export function nextStart(now: number): number | null {
+  const row = getDb()
+    .prepare(`SELECT MIN(starts_at) AS at FROM recordings WHERE status = 'scheduled' AND ends_at > ?`)
+    .get(now) as { at: number | null }
+  return row.at
+}
+
 /** Scheduled recordings whose whole window elapsed while the app was closed. */
 export function missedRecordings(now: number): Recording[] {
   return getDb()

@@ -521,6 +521,7 @@ export const en = {
   'guide.noneMatched':
   'Downloaded {count} programmes but none matched a channel — the guide ids do not line up with this playlist.',
   'guide.matchedSummary': '{count} channels matched · updated {when}',
+  'guide.matchedElsewhere': "{count} channels matched in your other sources' guides",
   'guide.fixMatching': 'Fix matching',
   'guide.refreshEpg': 'Refresh EPG',
   'guide.downloading': 'Downloading…',
@@ -538,13 +539,15 @@ export const en = {
 
   /* Guide matching */
   'guide.matchingBody':
-  'A channel only shows guide data when its id appears in the XMLTV feed. {matched} of {total} are matched. The rest can be matched by name, or picked by hand.',
+  'A channel only shows guide data when a guide lists it. {matched} of {total} are matched. The rest can be matched by name, or picked by hand.',
   'guide.needsFixing': 'Needs fixing ({count})',
   'guide.allCount': 'All ({count})',
   'guide.matchByName': 'Match by name',
   'guide.matchedOne': 'Matched 1 channel by name.',
   'guide.matchedMany': 'Matched {count} channels by name.',
-  'guide.matchedAmbiguous': '{count} were too ambiguous to guess and need choosing by hand.',
+  'guide.matchedBorrowed': '{count} of them use the guide of another source.',
+  'guide.matchedAmbiguous': '{count} exist in several countries and need choosing by hand.',
+  'guide.matchedAbsent': '{count} are not in any guide.',
   'guide.matchedNone': 'Nothing new could be matched by name. Pick the right guide channel below.',
   'guide.allMatched': 'Every channel is matched to the guide.',
   'guide.noSearchMatch': 'No channels match that search.',

@@ -19,6 +19,7 @@ import { ffmpegPath } from './binaries'
 import { sameLanguage } from './languages'
 import { knownProbe, probeStream, rememberProbe, type ProbeResult } from './probe'
 import { connections } from './connections'
+import * as reencodes from '@main/db/repo/reencode'
 import { readInputBanner } from './banner'
 import { inspectStream } from './httpCheck'
 import { createLogger, errorMessage } from '@main/util/logger'
@@ -203,8 +204,7 @@ export class StreamServer {
     const url = resolved.url
     const probe = resolved.probe
 
-    if (spec.reencode && !this.degraded.has(streamKey(url))) {
-      this.degraded.add(streamKey(url))
+    if (spec.reencode && this.degrade(url, true)) {
       log.info(`${spec.label}: the player could not decode it as sent; re-encoding from now on`)
     }
 
@@ -224,7 +224,7 @@ export class StreamServer {
      * Switching track reopens the session, so the plan is recomputed with
      * whichever track is now chosen.
      */
-    const plan = planForSelection(probe, audioIndex, this.degraded.has(streamKey(url)))
+    const plan = planForSelection(probe, audioIndex, this.isDegraded(url))
     const requestedSubtitle = chooseSubtitle(
       probe.tracks.subtitle,
       spec.subtitleTrack,
@@ -454,6 +454,39 @@ export class StreamServer {
     }
   }
 
+  /** Whether this stream is known not to survive being copied. */
+  private isDegraded(url: string): boolean {
+    const key = streamKey(url)
+    if (this.degraded.has(key)) return true
+    try {
+      if (!reencodes.needsReencode(key)) return false
+    } catch {
+      // No database yet, as in tests. What this run has learned still counts.
+      return false
+    }
+    this.degraded.add(key)
+    return true
+  }
+
+  /**
+   * Marks a stream as needing a re-encode. False if that was already known.
+   *
+   * Kept between runs only when the player refused it, which is a fact about
+   * the stream. A muxer's complaint can come from the plan it was given.
+   */
+  private degrade(url: string, refusedByPlayer = false): boolean {
+    if (this.isDegraded(url)) return false
+    const key = streamKey(url)
+    this.degraded.add(key)
+    if (!refusedByPlayer) return true
+    try {
+      reencodes.rememberReencode(key)
+    } catch {
+      // Not being able to remember is not a reason to fail the playback.
+    }
+    return true
+  }
+
   private closeOwnedBy(owner: string): void {
     for (const [id, session] of this.sessions) {
       if (session.owner === owner) this.retire(id, session)
@@ -571,7 +604,7 @@ export class StreamServer {
        *
        * One function answers the question in both places now.
        */
-      const plan = planForSelection(probe, session.audioIndex, this.degraded.has(streamKey(session.url)))
+      const plan = planForSelection(probe, session.audioIndex, this.isDegraded(session.url))
 
       const args = buildStreamArgs(session.url, plan, {
         userAgent: session.userAgent,
@@ -606,6 +639,7 @@ export class StreamServer {
     child.stdout?.pipe(response)
 
     let stderr = ''
+    const said = sortByLevel()
     /*
       The first words ffmpeg says about what it opened.
       
@@ -616,6 +650,17 @@ export class StreamServer {
     */
     let banner = ''
     let learned = false
+    // Whether this play is going on a guess, settled before it can be learned.
+    const guessing = knownProbe(session.url) === null
+    const learn = (): void => {
+      if (learned) return
+      learned = true
+      const read = readInputBanner(banner)
+      if (read && !knownProbe(session.url)) {
+        rememberProbe(session.url, read, session.isLive === true)
+        log.debug(`${session.label}: noted what it is from the stream already open`)
+      }
+    }
 
     /*
      * Spawn failures arrive here, not as a throw.
@@ -645,9 +690,9 @@ export class StreamServer {
     })
 
     child.stderr?.on('data', (chunk: Buffer) => {
-      const text = chunk.toString()
+      const { problems, notes } = said(chunk.toString())
       // Keep only the tail: a failing stream can produce megabytes of warnings.
-      stderr = (stderr + text).slice(-2000)
+      stderr = (stderr + problems).slice(-2000)
 
       /*
         Read what ffmpeg says this stream is, and remember it.
@@ -662,15 +707,8 @@ export class StreamServer {
         (the level, an exact bitrate) and should not be overwritten by this.
       */
       if (!learned && banner.length < 16_000) {
-        banner += text
-        if (/\n(?:Output #|Stream mapping:)/.test(banner)) {
-          learned = true
-          const read = readInputBanner(banner)
-          if (read && !knownProbe(session.url)) {
-            rememberProbe(session.url, read, session.isLive === true)
-            log.debug(`${session.label}: noted what it is from the stream already open`)
-          }
-        }
+        banner += notes
+        if (/\n(?:Output #|Stream mapping:)/.test(banner)) learn()
       }
     })
 
@@ -678,6 +716,11 @@ export class StreamServer {
 
     child.on('exit', (code) => {
       const detail = stderr.trim()
+
+      // A wrong guess fails while the output is being set up, which is after
+      // ffmpeg has said what the stream is and before the line that marks the
+      // end of saying it. That is the play with the most to teach.
+      learn()
 
       /*
        * An ending nobody asked for, even when ffmpeg said nothing about it.
@@ -711,9 +754,12 @@ export class StreamServer {
         // complaint cannot be copied into MP4. Recording that here means the
         // player's own retry comes back re-encoding and simply works.
         if (Date.now() - startedAt < 20_000 && looksUncopyable(detail)) {
-          const key = streamKey(session.url)
-          if (!this.degraded.has(key)) {
-            this.degraded.add(key)
+          // Unless it was only the guess that was wrong. What it really is has
+          // just been learned, and the retry plans for that: usually one audio
+          // track to convert, rather than the whole picture.
+          if (guessing && knownProbe(session.url) !== null) {
+            log.info(`${session.label}: the guess was wrong; the next attempt knows better`)
+          } else if (this.degrade(session.url)) {
             log.info(`marking ${session.label} as needing a re-encode`)
           }
         }
@@ -1065,6 +1111,30 @@ export function looksUncopyable(stderr: string): boolean {
     text.includes('error submitting a packet to the muxer') ||
     text.includes('track 0 : no compatible tag found')
   )
+}
+
+/**
+ * Splits what ffmpeg says into what went wrong and what it is merely telling us.
+ *
+ * With `-loglevel level+info` every line carries its level. The labels are
+ * removed, so what reads the text afterwards sees ffmpeg's ordinary wording.
+ * A chunk can end mid-line, so the unfinished end waits for the next one.
+ */
+export function sortByLevel(): (chunk: string) => { problems: string; notes: string } {
+  let rest = ''
+  return (chunk) => {
+    const lines = (rest + chunk).split('\n')
+    rest = lines.pop() ?? ''
+    let problems = ''
+    let notes = ''
+    for (const line of lines) {
+      const level = /^((?:\[[^\]]+ @ [^\]]+\] )*)\[(\w+)\] ?/.exec(line)
+      const text = level ? level[1] + line.slice(level[0].length) : line
+      if (!level || /^(error|fatal|panic)$/.test(level[2]!)) problems += `${text}\n`
+      else if (level[2] === 'info') notes += `${text}\n`
+    }
+    return { problems, notes }
+  }
 }
 
 export const streamServer = new StreamServer()

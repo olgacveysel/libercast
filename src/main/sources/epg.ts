@@ -1,9 +1,9 @@
-import type { EpgAutoMatchResult, EpgGuideChannel, EpgMatchSuggestion, EpgRefreshResult, Playlist } from '@shared/types'
+import type { EpgGuideChannel, EpgRefreshResult, Playlist } from '@shared/types'
 import * as epgRepo from '@main/db/repo/epg'
 import { getPlaylist } from '@main/db/repo/playlists'
 import { createLogger } from '@main/util/logger'
 import { xtreamClientFor } from './index'
-import { ACCEPT_SCORE, bestMatch, rankCandidates } from './epgMatch'
+import { matchGuides } from './guideMatching'
 import { loadXmltv } from './xmltv'
 
 const log = createLogger('epg')
@@ -100,10 +100,7 @@ export async function refreshEpg(playlistId: number): Promise<EpgRefreshResult> 
 
   // Matching by name runs on every refresh: the feed's channel list changes,
   // and a channel that could not be matched last week may match now.
-  const auto = autoMatch(playlistId)
-  if (auto.matched > 0) {
-    log.info(`matched ${auto.matched} channel(s) by name; ${auto.ambiguous} were too ambiguous to guess`)
-  }
+  await matchGuides([playlistId])
 
   const { matched, total } = epgRepo.coverage(playlistId)
   epgRepo.saveState(playlistId, stored, matched, sourceUrl)
@@ -116,57 +113,4 @@ export async function refreshEpg(playlistId: number): Promise<EpgRefreshResult> 
     sourceUrl,
     durationMs: Date.now() - started
   }
-}
-
-/**
- * Fills in guide ids by name for channels whose own id matches nothing.
- *
- * Only the matcher's previous guesses are reconsidered — a correction the user
- * made by hand is never overwritten, because being told your fix was undone is
- * worse than never having had the feature.
- */
-export function autoMatch(playlistId: number): EpgAutoMatchResult {
-  const candidates = epgRepo.listGuideChannels(playlistId).map((channel) => ({
-    epgChannelId: channel.epgChannelId,
-    displayName: channel.displayName
-  }))
-
-  if (candidates.length === 0) return { examined: 0, matched: 0, ambiguous: 0 }
-
-  epgRepo.clearAutoOverrides(playlistId)
-
-  const unmatched = epgRepo.matchRows(playlistId, true)
-  let matched = 0
-  let ambiguous = 0
-
-  for (const row of unmatched) {
-    // A manual override that simply has no programmes yet is left alone.
-    if (row.overrideId && !row.overrideAuto) continue
-
-    const match = bestMatch(row.channelName, candidates)
-    if (!match) {
-      ambiguous += 1
-      continue
-    }
-
-    if (match.score < ACCEPT_SCORE) {
-      ambiguous += 1
-      continue
-    }
-
-    epgRepo.setOverride(row.channelId, match.epgChannelId, true)
-    matched += 1
-  }
-
-  return { examined: unmatched.length, matched, ambiguous }
-}
-
-/** Ranked guide channels for one provider channel, for the override screen. */
-export function suggestionsFor(playlistId: number, channelName: string): EpgMatchSuggestion[] {
-  const candidates = epgRepo.listGuideChannels(playlistId).map((channel) => ({
-    epgChannelId: channel.epgChannelId,
-    displayName: channel.displayName
-  }))
-
-  return rankCandidates(channelName, candidates, 25)
 }

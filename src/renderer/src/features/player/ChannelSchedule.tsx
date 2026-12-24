@@ -32,6 +32,7 @@ export function ChannelSchedule({ channel, onClose, canRecord, onReplay }: Props
   const t = useT()
 
   const epgId = channel.epgChannelId
+  const sourceId = channel.epgSourceId
 
   useEffect(() => {
     if (!epgId) {
@@ -41,13 +42,14 @@ export function ChannelSchedule({ channel, onClose, canRecord, onReplay }: Props
 
     const now = Date.now()
     void invoke('epg:channelProgrammes', {
+      sourceId,
       epgChannelId: epgId,
       from: now - 3 * 3600_000,
       to: now + WINDOW_MS
     })
       .then(setProgrammes)
       .catch(() => setProgrammes([]))
-  }, [epgId])
+  }, [epgId, sourceId])
 
   const now = Date.now()
 

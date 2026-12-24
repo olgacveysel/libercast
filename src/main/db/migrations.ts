@@ -626,10 +626,58 @@ export const MIGRATIONS: Migration[] = [
       -- reporting that as a failure would be a lie in the other direction.
       ALTER TABLE recordings ADD COLUMN warning TEXT;
     `
+  },
+  {
+    version: 19,
+    name: 'stream-reencode',
+    up: `
+      -- Channels that have to be re-encoded to play, so that finding out costs
+      -- one failed start rather than one per launch.
+      CREATE TABLE stream_reencode (
+        -- A digest of host and path. The path can carry a password.
+        key        TEXT PRIMARY KEY,
+        learned_at INTEGER NOT NULL
+      );
+
+      -- Two places held Xtream addresses, and an Xtream address contains the
+      -- password. The catalogue rows are rebuilt from the stored credentials
+      -- at play time, so they lose nothing. The probe cache fills itself again.
+      UPDATE channels SET stream_url = 'xtream:' || external_id
+       WHERE stream_url LIKE 'http%'
+         AND playlist_id IN (SELECT id FROM playlists WHERE kind = 'xtream');
+      DELETE FROM stream_probes;
+    `
+  },
+  {
+    version: 20,
+    name: 'guide-from-any-source',
+    up: `
+      -- Which source's guide a correction points into. Empty means the
+      -- channel's own, which is what every correction so far meant.
+      ALTER TABLE channels ADD COLUMN epg_override_source INTEGER;
+
+      -- The matcher's own guesses are made again under stricter rules, right
+      -- after this. Those made by hand stay.
+      UPDATE channels SET epg_override_id = NULL, epg_override_auto = 0
+       WHERE epg_override_auto = 1;
+
+      -- Programmes are now looked up within one source.
+      DROP INDEX IF EXISTS idx_epg_lookup;
+      CREATE INDEX idx_epg_by_source
+        ON epg_programs(playlist_id, epg_channel_id, starts_at, ends_at);
+    `
   }
 ]
 
-export function migrate(db: Database.Database): void {
+/** The migration that takes passwords out, after which the file is rewritten. */
+export const REMOVES_PASSWORDS = 19
+
+/** The migration that clears the matcher's guesses, after which it runs again. */
+export const CLEARS_GUIDE_MATCHES = 20
+
+/** Brings the schema up to date, and says which steps that took. */
+export function migrate(db: Database.Database): number[] {
+  const done: number[] = []
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)')
 
   const applied = new Set(
@@ -645,5 +693,7 @@ export function migrate(db: Database.Database): void {
       record.run(migration.version, migration.name, Date.now())
     })
     run()
+    done.push(migration.version)
   }
+  return done
 }

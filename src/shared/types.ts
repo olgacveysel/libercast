@@ -105,6 +105,8 @@ export interface Channel {
   logoUrl: string | null
   /** XMLTV channel id used to join against EPG data. */
   epgChannelId: string | null
+  /** The source whose guide that id is in, which need not be this one. */
+  epgSourceId: number
   streamUrl: string
   /** ts, m3u8, mp4 ... used to pick a player backend hint. */
   containerExtension: string | null
@@ -634,6 +636,8 @@ export interface EpgMatchRow {
   overrideAuto: boolean
   /** Name of the guide channel currently in use. */
   matchedName: string | null
+  /** The source that guide channel comes from, when it is a different one. */
+  matchedSource: string | null
   /** Whether the effective id resolves to guide data at all. */
   matched: boolean
 }
@@ -642,16 +646,25 @@ export interface EpgMatchSuggestion {
   epgChannelId: string
   displayName: string
   score: number
+  sourceId: number
+  /** Set when the entry is in another source's guide. */
+  sourceName: string | null
 }
 
 export interface EpgAutoMatchResult {
   examined: number
   matched: number
+  /** Of those, how many are in another source's guide. */
+  borrowed: number
+  /** Listed for several countries, with nothing to say which. */
   ambiguous: number
+  /** In no guide at all, so there is nothing to choose. */
+  absent: number
 }
 
 export interface EpgState {
-  refreshedAt: number
+  /** Null when this source has no guide and uses the ones of other sources. */
+  refreshedAt: number | null
   programmeCount: number
   matchedChannels: number
   sourceUrl: string | null

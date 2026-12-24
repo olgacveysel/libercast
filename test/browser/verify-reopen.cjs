@@ -43,7 +43,7 @@ function broadcast(work) {
     '-f', 'lavfi', '-i', 'testsrc2=d=40:s=720x576:r=50',
     '-f', 'lavfi', '-i', 'sine=d=40:r=48000',
     '-vf', 'tinterlace=interleave_top,fieldorder=tff', '-r', '25',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-flags', '+ilme+ildct',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-flags', '+ilme+ildct',
     '-x264opts', 'tff=1:bframes=3:keyint=25:open-gop=1',
     '-c:a', 'mp2', '-b:a', '192k', '-f', 'mpegts', '-y', whole
   ])
@@ -55,11 +55,24 @@ async function main() {
   const bytes = broadcast(work)
   const joinAt = Math.floor((bytes.length * 3) / 120 / PACKET) * PACKET
 
-  const asked = { live: 0, refused: 0 }
+  // Five seconds that any player accepts, then goodbye.
+  const short = join(work, 'short.ts')
+  execFileSync(ffmpegPath(), ['-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'testsrc=d=5:s=320x240', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+    '-preset', 'ultrafast', '-g', '25', '-f', 'mpegts', '-y', short])
+  const goodbye = readFileSync(short)
+
+  const asked = { live: 0, refused: 0, ends: 0 }
   const provider = createServer((request, response) => {
     if (request.url.startsWith('/refused')) {
       asked.refused++
       response.writeHead(403).end()
+      return
+    }
+    if (request.url.startsWith('/ends')) {
+      asked.ends++
+      response.writeHead(200, { 'Content-Type': 'video/mp2t' })
+      response.end(goodbye)
       return
     }
     asked.live++
@@ -80,7 +93,8 @@ async function main() {
   const backend = require(join(__dirname, '..', '..', 'node_modules', '.cache', 'verify-reopen', 'backend.cjs'))
   backend.start(work, [
     { name: 'Vale News', url: `${base}/live.ts` },
-    { name: 'Orion Closed', url: `${base}/refused.ts` }
+    { name: 'Orion Closed', url: `${base}/refused.ts` },
+    { name: 'Lumen Brief', url: `${base}/ends.ts` }
   ])
 
   const window = new BrowserWindow({
@@ -143,6 +157,14 @@ async function main() {
   }
   check('says what the provider said', now.text.includes('403'), now.text.slice(-300))
   check('and not that a stream could not be opened', !now.text.includes('That stream could not be opened'))
+
+  console.log('\nA channel whose provider hangs up politely')
+  await choose('Lumen Brief')
+  await settle(4000)
+  const before = asked.ends
+  check('it opened', before > 0, asked)
+  for (let i = 0; i < 12 && asked.ends === before; i++) await settle(1000)
+  check('it is asked for again rather than left on its last frame', asked.ends > before, asked)
 
   provider.close()
   window.destroy()

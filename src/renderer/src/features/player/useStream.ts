@@ -218,6 +218,8 @@ export function useStream({
      */
     let recovering = false
     let openedAt = Date.now()
+    /** A live channel has no end, so one arriving means the provider hung up. */
+    let endless = false
     let failure: PlayerFailure | undefined
 
     /**
@@ -289,6 +291,7 @@ export function useStream({
         playing = session.playingChannelId
         element.src = session.url
         openedAt = Date.now()
+        endless = source.type === 'channel' && session.durationSecs === null
         recovering = false
 
         subtitleAbort.current?.abort()
@@ -347,14 +350,14 @@ export function useStream({
      * usually comes back fine when the main process returns re-encoding, and a
      * provider that dropped the connection will often hand over another one.
      */
-    const recover = (reason: MediaError | null): void => {
+    const recover = (reason: MediaError | null, otherwise = 'the picture stopped moving'): void => {
       if (cancelled || recovering) return
 
       const afterMs = Date.now() - openedAt
       if (afterMs >= SETTLED_AFTER_MS) attempt = 0
       failure = {
         code: reason?.code ?? null,
-        message: reason?.message || (reason ? 'no detail given' : 'the picture stopped moving'),
+        message: reason?.message || (reason ? 'no detail given' : otherwise),
         afterMs
       }
       // Set whether or not there is another attempt to come: after the last
@@ -452,6 +455,12 @@ export function useStream({
 
     const onError = (): void => recover(element.error)
     element.addEventListener('error', onError)
+    // The stall watch leaves an ended element alone, rightly for a film. For a
+    // channel it meant the last frame stayed up for good.
+    const onEnded = (): void => {
+      if (endless) recover(null, 'the provider ended the stream')
+    }
+    element.addEventListener('ended', onEnded)
     void open()
 
     return () => {
@@ -462,6 +471,7 @@ export function useStream({
       if (retryTimer.current) clearTimeout(retryTimer.current)
       subtitleAbort.current?.abort()
       element.removeEventListener('error', onError)
+      element.removeEventListener('ended', onEnded)
       element.removeAttribute('src')
       element.load()
       closeSession()

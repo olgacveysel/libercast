@@ -24,7 +24,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseM3u } from '@main/sources/m3u'
 import { decodeEntities, parseChannelBlock, parseProgrammeBlock, parseXmltvTime } from '@main/sources/xmltv'
-import { bestMatch, normalizeName, sameChannelName, similarity } from '@main/sources/epgMatch'
+import { normalizeName, sameChannelName, similarity } from '@main/sources/epgMatch'
+import { GuideIndex, type ChannelToMatch, type GuideEntry } from '@main/sources/guideMatch'
 import { canReplay, catchupWindowMs, formatStart } from '@shared/catchup'
 import { rankAlternatesDetailed, type AlternateCandidate } from '@main/sources/failover'
 import * as xtream from '@main/sources/xtream'
@@ -82,8 +83,8 @@ const FUNCTIONS: Record<string, (...args: never[]) => unknown> = {
   'names.normalize': (value: string) => normalizeName(value),
   'names.same': (a: string, b: string) => sameChannelName(a, b),
   'names.similarity': (a: string, b: string) => similarity(a, b),
-  'names.best': (name: string, candidates: { epgChannelId: string; displayName: string }[]) =>
-    bestMatch(name, candidates),
+  'names.guide': (channel: ChannelToMatch, entries: GuideEntry[]) =>
+    new GuideIndex(entries).find(channel),
   'catchup.window': (days: number) => catchupWindowMs(days),
   'catchup.replay': (
     programme: { startsAt: number; endsAt: number },

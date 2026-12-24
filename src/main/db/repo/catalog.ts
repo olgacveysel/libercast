@@ -1,7 +1,7 @@
 import type { Category, ChannelQuery, ChannelWithState, ContentKind, EpgProgram } from '@shared/types'
 import { getRules as parentalRules, lockClause } from '@main/secure/parental'
 import { SORT_STRIDE } from './grouping'
-import { EFFECTIVE_EPG_ID } from './epg'
+import { EFFECTIVE_EPG_ID, EFFECTIVE_EPG_SOURCE, guideKey, guideKeys } from './epg'
 import { fold, getDb } from '../index'
 import { HEALTH_TTL_MS } from './health'
 
@@ -72,6 +72,8 @@ interface ChannelRow {
   added_at: number
   /** The override when one is set, otherwise the provider's own id. */
   effective_epg_id: string | null
+  /** The source whose guide that id is in. */
+  effective_epg_source: number
   favorite: number
   last_watched_at: number | null
   health_ok: number | null
@@ -248,6 +250,7 @@ function mergedQuery(where: string, order: string): string {
   return `${mergedCtes(where)}
           SELECT ch.*,
                  ${EFFECTIVE_EPG_ID} AS effective_epg_id,
+                 ${EFFECTIVE_EPG_SOURCE} AS effective_epg_source,
                  CASE WHEN f.channel_id IS NULL THEN 0 ELSE 1 END AS favorite,
                  h.last_watched_at AS last_watched_at,
                  hh.ok AS health_ok, hh.reason AS health_reason, hh.checked_at AS health_checked_at,
@@ -271,6 +274,7 @@ function mergedCount(where: string): string {
 function plainQuery(where: string, order: string): string {
   return `SELECT ch.*,
                  ${EFFECTIVE_EPG_ID} AS effective_epg_id,
+                 ${EFFECTIVE_EPG_SOURCE} AS effective_epg_source,
                  CASE WHEN f.channel_id IS NULL THEN 0 ELSE 1 END AS favorite,
                  h.last_watched_at AS last_watched_at,
                  hh.ok AS health_ok, hh.reason AS health_reason, hh.checked_at AS health_checked_at,
@@ -328,6 +332,7 @@ export function getChannel(id: number): ChannelWithState | null {
     .prepare(
       `SELECT ch.*,
               ${EFFECTIVE_EPG_ID} AS effective_epg_id,
+              ${EFFECTIVE_EPG_SOURCE} AS effective_epg_source,
               CASE WHEN f.channel_id IS NULL THEN 0 ELSE 1 END AS favorite,
               h.last_watched_at AS last_watched_at,
               hh.ok AS health_ok, hh.reason AS health_reason, hh.checked_at AS health_checked_at,
@@ -356,6 +361,7 @@ export function recentChannels(limit: number): ChannelWithState[] {
     .prepare(
       `SELECT ch.*,
               ${EFFECTIVE_EPG_ID} AS effective_epg_id,
+              ${EFFECTIVE_EPG_SOURCE} AS effective_epg_source,
               CASE WHEN f.channel_id IS NULL THEN 0 ELSE 1 END AS favorite,
               h.last_watched_at AS last_watched_at
        FROM watch_history h
@@ -375,35 +381,36 @@ export function recentChannels(limit: number): ChannelWithState[] {
  * Fills now/next for a page of channels with two queries instead of 2N.
  */
 function attachEpg(rows: ChannelRow[]): ChannelWithState[] {
-  const epgIds = [...new Set(rows.map((r) => r.effective_epg_id).filter((v): v is string => !!v))]
+  const wanted = guideKeys(
+    rows.map((r) => ({ sourceId: r.effective_epg_source, epgChannelId: r.effective_epg_id }))
+  )
   const nowMap = new Map<string, EpgProgram>()
   const nextMap = new Map<string, EpgProgram>()
 
-  if (epgIds.length > 0) {
+  if (wanted.count > 0) {
     const now = Date.now()
-    const placeholders = epgIds.map(() => '?').join(',')
 
     const current = getDb()
       .prepare(
         `SELECT * FROM epg_programs
-         WHERE epg_channel_id IN (${placeholders}) AND starts_at <= ? AND ends_at > ?`
+         WHERE (playlist_id, epg_channel_id) IN (${wanted.sql}) AND starts_at <= ? AND ends_at > ?`
       )
-      .all(...epgIds, now, now) as EpgRow[]
+      .all(...wanted.params, now, now) as EpgRow[]
 
-    for (const p of current) nowMap.set(p.epg_channel_id, toProgram(p))
+    for (const p of current) nowMap.set(guideKey(p.playlist_id, p.epg_channel_id), toProgram(p))
 
     const upcoming = getDb()
       .prepare(
         `SELECT p.* FROM epg_programs p
-         WHERE p.epg_channel_id IN (${placeholders}) AND p.starts_at > ?
+         WHERE (p.playlist_id, p.epg_channel_id) IN (${wanted.sql}) AND p.starts_at > ?
          AND p.starts_at = (
            SELECT MIN(q.starts_at) FROM epg_programs q
-           WHERE q.epg_channel_id = p.epg_channel_id AND q.starts_at > ?
+           WHERE q.playlist_id = p.playlist_id AND q.epg_channel_id = p.epg_channel_id AND q.starts_at > ?
          )`
       )
-      .all(...epgIds, now, now) as EpgRow[]
+      .all(...wanted.params, now, now) as EpgRow[]
 
-    for (const p of upcoming) nextMap.set(p.epg_channel_id, toProgram(p))
+    for (const p of upcoming) nextMap.set(guideKey(p.playlist_id, p.epg_channel_id), toProgram(p))
   }
 
   return rows.map((r) => ({
@@ -417,6 +424,7 @@ function attachEpg(rows: ChannelRow[]): ChannelWithState[] {
     logoUrl: r.logo_url,
     // The id in use, not necessarily what the provider advertised.
     epgChannelId: r.effective_epg_id,
+    epgSourceId: r.effective_epg_source,
     streamUrl: r.stream_url,
     containerExtension: r.container_extension,
     isAdult: r.is_adult === 1,
@@ -427,8 +435,8 @@ function attachEpg(rows: ChannelRow[]): ChannelWithState[] {
     addedAt: r.added_at,
     favorite: r.favorite === 1,
     lastWatchedAt: r.last_watched_at,
-    now: r.effective_epg_id ? nowMap.get(r.effective_epg_id) ?? null : null,
-    next: r.effective_epg_id ? nextMap.get(r.effective_epg_id) ?? null : null,
+    now: r.effective_epg_id ? nowMap.get(guideKey(r.effective_epg_source, r.effective_epg_id)) ?? null : null,
+    next: r.effective_epg_id ? nextMap.get(guideKey(r.effective_epg_source, r.effective_epg_id)) ?? null : null,
     health:
       r.health_checked_at === null || r.health_ok === null
         ? null
@@ -439,6 +447,7 @@ function attachEpg(rows: ChannelRow[]): ChannelWithState[] {
 
 interface EpgRow {
   id: number
+  playlist_id: number
   epg_channel_id: string
   title: string
   description: string | null

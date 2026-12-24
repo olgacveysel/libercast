@@ -4,6 +4,7 @@ import { countChannels } from '@main/db/repo/catalog'
 import { getSettings, setSettings } from '@main/db/repo/settings'
 import { syncPlaylist } from '@main/sources'
 import { refreshEpg } from '@main/sources/epg'
+import { matchEverySource } from '@main/sources/guideMatching'
 import { getMainWindow } from '@main/window'
 import { createLogger, errorMessage } from '@main/util/logger'
 
@@ -154,6 +155,9 @@ class AutoRefresh {
             log.warn(`guide refresh failed for ${playlist.name}`, message)
           }
         }
+
+        // Again for all of them, now that every guide there is has arrived.
+        await matchEverySource()
 
         report.programmes = programmes
         report.epgError = guideErrors.length > 0 ? guideErrors.join('; ') : null

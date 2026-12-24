@@ -186,8 +186,9 @@ into the binary, which protects nothing from anyone holding the file; the
 add-source dialog says so rather than repeating the word "encrypted", and the
 database and its write-ahead log are created owner-only so the file itself is
 the boundary. Xtream stream URLs are assembled in the main process on demand, so
-a stored channel row never contains a password and changing your password does
-not require a re-sync. The renderer is handed a `http://127.0.0.1` session URL
+a stored channel row never contains a password (`test/passwordsatrest.test.ts`
+searches the database file's bytes for one) and changing your password does not
+require a re-sync. The renderer is handed a `http://127.0.0.1` session URL
 and never the provider URL — which matters, because for Xtream the password is a
 path segment in that URL.
 
@@ -240,16 +241,17 @@ film plays; a `<track>` would show nothing until the whole file had been read.
 its `tvg-id` appears in the XMLTV feed, and providers get this wrong constantly
 — empty ids, stale ids, or a feed from somewhere else entirely. The symptom is
 an empty grid with nothing to explain it. Every refresh now also captures the
-feed's own channel declarations and matches the unmatched channels by name.
+feed's own channel declarations and matches the unmatched channels by name —
+first in the channel's own guide, then in the guides of your other sources,
+since many lists come without one.
 
-Two rules keep that from doing harm. Numbers identify a channel, so if two names
-carry different numbers they never match however similar the words are —
-otherwise "Alto Sports 2" cheerfully matches "Alto Sports 4", which is worse
-than an empty guide because it looks like it works. But a number introduced by
-a feed qualifier is not a channel number: "Alto Sports 2 (Hat 1)" is line 1 of
-channel 2, so those are stripped before the rule applies. And a best candidate
-must beat the runner-up by a clear margin, because two names scoring 0.84 and
-0.83 means the answer is a guess.
+The rule is that a wrong guide is worse than none, because it looks like it
+works. Names have to be the same once the country, picture quality and feed
+number are taken off; being similar is not enough. "Alto Sports 2" is not "Alto
+Sports 4", and "Series 24/7 | Harbour Nights" is not a channel called "Series".
+The country, read from the name, the category or the guide id, must not
+contradict, and when the same name exists in several countries with nothing to
+say which, it is left for you to choose.
 
 **Corrections are kept apart from what the provider said.** An override lives in
 its own column, so a re-sync — which overwrites the provider's id — cannot erase

@@ -12,6 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'libercast-test-'))
 module.exports = {
   app: { getPath: () => dir, getVersion: () => '0.0.0-test', getName: () => 'LiberCast' },
   safeStorage: { isEncryptionAvailable: () => false },
+  powerSaveBlocker: { start: () => 1, stop: () => undefined },
   ipcMain: { handle: () => {} },
   dialog: {},
   BrowserWindow: class {},

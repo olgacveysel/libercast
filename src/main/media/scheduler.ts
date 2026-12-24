@@ -1,6 +1,7 @@
 import type { Recording } from '@shared/types'
 import * as repo from '@main/db/repo/recordings'
 import { createLogger, errorMessage } from '@main/util/logger'
+import { awake } from '@main/util/awake'
 import { recorder } from './recorder'
 
 const log = createLogger('scheduler')
@@ -11,11 +12,21 @@ const log = createLogger('scheduler')
  */
 const TICK_MS = 20_000
 
+/**
+ * How far ahead of a scheduled recording the computer is kept awake.
+ *
+ * A sleeping machine cannot start a recording, and nothing here can wake one.
+ * A day covers "tomorrow at the same time" without a recording planned for next
+ * week keeping the machine on until then.
+ */
+export const STAY_UP_FOR_MS = 24 * 3600_000
+
 export type SchedulerListener = (recording: Recording) => void
 
 class Scheduler {
   private timer: ReturnType<typeof setInterval> | null = null
   private listener: SchedulerListener | null = null
+  private mayNowSleep: (() => void) | null = null
 
   onChange(listener: SchedulerListener): void {
     this.listener = listener
@@ -45,6 +56,19 @@ class Scheduler {
   stop(): void {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.mayNowSleep?.()
+    this.mayNowSleep = null
+  }
+
+  /** Stays up while a recording is coming, and stops when none is. */
+  private stayUpForNext(now: number): void {
+    const next = repo.nextStart(now)
+    const soon = next !== null && next - now < STAY_UP_FOR_MS
+    if (soon && !this.mayNowSleep) this.mayNowSleep = awake.hold('a recording is scheduled')
+    if (!soon && this.mayNowSleep) {
+      this.mayNowSleep()
+      this.mayNowSleep = null
+    }
   }
 
   async tick(): Promise<void> {
@@ -63,6 +87,10 @@ class Scheduler {
         this.listener?.(updated ?? recording)
       }
     }
+
+    // After starting what is due: the recorder has its own hold by now, so
+    // there is no moment between the two in which nothing is held.
+    this.stayUpForNext(now)
 
     // Anything past its end time that ffmpeg has not already wrapped up: -t
     // normally handles this, but a stalled provider can leave it running.

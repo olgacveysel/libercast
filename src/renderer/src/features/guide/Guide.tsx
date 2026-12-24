@@ -220,10 +220,12 @@ export function Guide({ onAddSource, capabilities }: Props): JSX.Element {
 
         {state && (
           <span style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
-            {t('guide.matchedSummary', {
-              count: state.matchedChannels,
-              when: formatRelative(state.refreshedAt)
-            })}
+            {state.refreshedAt === null
+              ? t('guide.matchedElsewhere', { count: state.matchedChannels })
+              : t('guide.matchedSummary', {
+                  count: state.matchedChannels,
+                  when: formatRelative(state.refreshedAt)
+                })}
           </span>
         )}
 

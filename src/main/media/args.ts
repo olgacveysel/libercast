@@ -247,7 +247,11 @@ export function buildStreamArgs(
 
   const args = [
     '-hide_banner',
-    '-loglevel', 'error',
+    // `info`, because the first thing said at that level is what the stream
+    // is, and that is worth having; see `banner.ts`. `level` labels each line,
+    // so errors can still be told from the rest. No running statistics.
+    '-nostats',
+    '-loglevel', 'level+info',
     '-fflags', '+genpts+discardcorrupt',
     // The muxer writes the track's decoder configuration from what the demuxer
     // found. Give it enough of the stream to find SPS/PPS, or the MP4 header
@@ -274,6 +278,11 @@ export function buildStreamArgs(
 
   args.push('-c:v', videoCopy ? 'copy' : 'libx264')
   if (!videoCopy) args.push('-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-g', '50')
+
+  // Broadcast pictures are often sent as two interleaved halves, which show as
+  // stripes on anything that moves. The picture is being rebuilt anyway, so
+  // they are joined here. Frames not marked as interlaced pass through.
+  if (!videoCopy && !burnIn) args.push('-vf', 'yadif=deint=interlaced')
 
   args.push('-c:a', plan.audioCopy ? 'copy' : 'aac')
   if (!plan.audioCopy) args.push('-b:a', '160k', '-ac', '2')

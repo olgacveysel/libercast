@@ -3,10 +3,36 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import Database from 'better-sqlite3'
 import { backfillMatchKeys } from './backfill'
-import { migrate } from './migrations'
+import { CLEARS_GUIDE_MATCHES, migrate, REMOVES_PASSWORDS } from './migrations'
 import { adoptPreviousUserData, databaseFileName } from './relocate'
+import { createLogger, errorMessage } from '@main/util/logger'
+
+const log = createLogger('db')
 
 let instance: Database.Database | null = null
+let guideNeedsMatching = false
+
+/** Whether opening the database cleared the guide matches, asked at start-up. */
+export function guideWasCleared(): boolean {
+  return guideNeedsMatching
+}
+
+/**
+ * Writes the whole file again, once.
+ *
+ * SQLite leaves replaced data readable in the unused parts of the file and in
+ * the write-ahead log, including copies it moved about years ago. A password
+ * that has been taken out of every row is still there until this is done.
+ */
+function rewriteFile(db: Database.Database): void {
+  try {
+    db.exec('VACUUM')
+    db.pragma('wal_checkpoint(TRUNCATE)')
+  } catch (error) {
+    // Most likely a full disk. The rows are clean either way.
+    log.warn('could not rewrite the database file', errorMessage(error))
+  }
+}
 
 export function getDb(): Database.Database {
   if (instance) return instance
@@ -45,7 +71,9 @@ export function getDb(): Database.Database {
     }
   }
 
-  migrate(db)
+  const applied = migrate(db)
+  if (applied.includes(REMOVES_PASSWORDS)) rewriteFile(db)
+  guideNeedsMatching = applied.includes(CLEARS_GUIDE_MATCHES)
   // Needs JavaScript, so it cannot live in a migration.
   backfillMatchKeys(db)
 

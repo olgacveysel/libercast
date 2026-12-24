@@ -1,0 +1,600 @@
+{
+  "function": "names.guide",
+  "about": "Choosing a guide channel for a playlist channel, or refusing to.",
+  "notes": [
+    "Arguments are the channel and every guide entry of every source. Returns the entry, or why there is none.",
+    "The refusal matters as much as the choice: a guide that is confidently wrong is harder to notice than one that is empty."
+  ],
+  "cases": [
+    {
+      "name": "a decorated provider name finds its guide channel",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "|DE| ALTO SPORTS 2 FHD",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto2",
+            "displayName": "Alto Sports 2"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto4",
+            "displayName": "Alto Sports 4"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "harbour",
+            "displayName": "Harbour News"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "alto2",
+          "displayName": "Alto Sports 2"
+        }
+      }
+    },
+    {
+      "name": "the near neighbour with a different number is not chosen",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Alto Sports 4 HD",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto2",
+            "displayName": "Alto Sports 2"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto4",
+            "displayName": "Alto Sports 4"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "harbour",
+            "displayName": "Harbour News"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "alto4",
+          "displayName": "Alto Sports 4"
+        }
+      }
+    },
+    {
+      "name": "a name matching nothing gets nothing",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Completely Different",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto2",
+            "displayName": "Alto Sports 2"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto4",
+            "displayName": "Alto Sports 4"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "harbour",
+            "displayName": "Harbour News"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "no guide means no match",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Alto Sports 2",
+          "category": "",
+          "providerEpgId": null
+        },
+        []
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "a guide name inside a longer name is not a match",
+      "why": "Rows that loop one show all day are named after the show, and used to get the guide of whatever short name they contained.",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "SERIES 24/7 | Harbour Nights",
+          "category": "TR - Series",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "series",
+            "displayName": "Series"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "a regional variant is not the main channel",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "UK: Alto One Oxford",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "altoone.uk",
+            "displayName": "UK: Alto One"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "spacing does not matter",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "AltoSports2 HD",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto2",
+            "displayName": "Alto Sports 2"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto4",
+            "displayName": "Alto Sports 4"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "harbour",
+            "displayName": "Harbour News"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "alto2",
+          "displayName": "Alto Sports 2"
+        }
+      }
+    },
+    {
+      "name": "but digits do not run together",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Event 1 12",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "e",
+            "displayName": "Event 11 2"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "decorative letters are read as letters",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "┃UK┃ ᴀʟᴛᴏ ʜᴅ",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto.uk",
+            "displayName": "Alto"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "alto.uk",
+          "displayName": "Alto"
+        }
+      }
+    },
+    {
+      "name": "other alphabets are kept, not dropped",
+      "why": "Dropping them left only the number, and matched a news channel to a different one.",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Vale 24",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "v",
+            "displayName": "Вейл 24"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "a filler word may be missing",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Harbour News TV",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto2",
+            "displayName": "Alto Sports 2"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "alto4",
+            "displayName": "Alto Sports 4"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "harbour",
+            "displayName": "Harbour News"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "harbour",
+          "displayName": "Harbour News"
+        }
+      }
+    },
+    {
+      "name": "unless nothing but a number is left",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Kanal 8",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "tv8",
+            "displayName": "TV 8"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "the country decides between equal names",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "DE: Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "vale.uk",
+            "displayName": "UK: Vale"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "vale.de",
+            "displayName": "DE: Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "vale.de",
+          "displayName": "DE: Vale"
+        }
+      }
+    },
+    {
+      "name": "the category can supply the country",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Vale",
+          "category": "Almanya - Germany",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "a",
+            "displayName": "UK: Vale"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "b",
+            "displayName": "DE: Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "b",
+          "displayName": "DE: Vale"
+        }
+      }
+    },
+    {
+      "name": "so can the end of the provider id",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Vale",
+          "category": "News",
+          "providerEpgId": "Vale.de@SD"
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "a",
+            "displayName": "UK: Vale"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "b",
+            "displayName": "DE: Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "b",
+          "displayName": "DE: Vale"
+        }
+      }
+    },
+    {
+      "name": "another country is refused even with nothing else to offer",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "TR: Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "vale.uk",
+            "displayName": "UK: Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "with no country to go by, several countries are refused",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "a",
+            "displayName": "UK: Vale"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "b",
+            "displayName": "DE: Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "ambiguous"
+      }
+    },
+    {
+      "name": "the channel's own guide comes first",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "DE: Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 2,
+            "epgChannelId": "x",
+            "displayName": "DE: Vale"
+          },
+          {
+            "sourceId": 1,
+            "epgChannelId": "y",
+            "displayName": "DE: Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 1,
+          "epgChannelId": "y",
+          "displayName": "DE: Vale"
+        }
+      }
+    },
+    {
+      "name": "another source's guide is used when the country agrees",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "DE: Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 2,
+            "epgChannelId": "x",
+            "displayName": "|DE| Vale HD"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 2,
+          "epgChannelId": "x",
+          "displayName": "|DE| Vale HD"
+        }
+      }
+    },
+    {
+      "name": "another source's guide without a country is not",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "DE: Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 2,
+            "epgChannelId": "x",
+            "displayName": "Vale"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    },
+    {
+      "name": "the country the entry is used in counts",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "DE: Vale",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 2,
+            "epgChannelId": "x",
+            "displayName": "Vale",
+            "usedIn": "de"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "match",
+        "entry": {
+          "sourceId": 2,
+          "epgChannelId": "x",
+          "displayName": "Vale",
+          "usedIn": "de"
+        }
+      }
+    },
+    {
+      "name": "a hyphenated word is not a country",
+      "args": [
+        {
+          "sourceId": 1,
+          "name": "DE-LUX Music",
+          "category": "",
+          "providerEpgId": null
+        },
+        [
+          {
+            "sourceId": 1,
+            "epgChannelId": "x",
+            "displayName": "Lux Music"
+          }
+        ]
+      ],
+      "expect": {
+        "kind": "absent"
+      }
+    }
+  ]
+}

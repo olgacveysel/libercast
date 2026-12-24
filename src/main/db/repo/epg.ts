@@ -5,6 +5,7 @@ import { queryChannels } from './catalog'
 
 interface EpgRow {
   id: number
+  playlist_id: number
   epg_channel_id: string
   title: string
   description: string | null
@@ -100,19 +101,17 @@ export function prunePrograms(before: number): number {
  * The usual EPG complaint is a `tvg-id` mismatch, and this is what surfaces it.
  */
 export function coverage(playlistId: number): { matched: number; total: number } {
-  const row = getDb()
+  return getDb()
     .prepare(
-      `SELECT
-         (SELECT COUNT(*) FROM channels ch
-          WHERE ch.playlist_id = ? AND ch.kind = 'live'
-            AND ${EFFECTIVE_EPG_ID} IN (
-              SELECT DISTINCT epg_channel_id FROM epg_programs WHERE playlist_id = ?
-            )
-         ) AS matched,
-         (SELECT COUNT(*) FROM channels WHERE playlist_id = ? AND kind = 'live') AS total`
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(EXISTS (
+                SELECT 1 FROM epg_programs p
+                WHERE p.playlist_id = ${EFFECTIVE_EPG_SOURCE} AND p.epg_channel_id = ${EFFECTIVE_EPG_ID}
+              )), 0) AS matched
+       FROM channels ch
+       WHERE ch.playlist_id = ? AND ch.kind = 'live'`
     )
-    .get(playlistId, playlistId, playlistId) as { matched: number; total: number }
-  return row
+    .get(playlistId) as { matched: number; total: number }
 }
 
 export function saveState(
@@ -139,7 +138,13 @@ export function getState(playlistId: number): EpgState | null {
     | { refreshed_at: number; programme_count: number; matched_channels: number; source_url: string | null }
     | undefined
 
-  if (!row) return null
+  if (!row) {
+    // Never refreshed, but its channels may be in another source's guide.
+    const { matched } = coverage(playlistId)
+    return matched > 0
+      ? { refreshedAt: null, programmeCount: 0, matchedChannels: matched, sourceUrl: null }
+      : null
+  }
   return {
     refreshedAt: row.refreshed_at,
     programmeCount: row.programme_count,
@@ -158,45 +163,51 @@ export function guideWindow(
   endsAt: number
 ): GuideWindow {
   const channels = queryChannels({ ...query, kind: 'live' })
-  const epgIds = [...new Set(channels.map((c) => c.epgChannelId).filter((v): v is string => !!v))]
+  const wanted = guideKeys(channels.map((c) => ({ sourceId: c.epgSourceId, epgChannelId: c.epgChannelId })))
 
   const byChannel = new Map<string, EpgProgram[]>()
 
-  if (epgIds.length > 0) {
-    const placeholders = epgIds.map(() => '?').join(',')
+  if (wanted.count > 0) {
     const rows = getDb()
       .prepare(
         `SELECT * FROM epg_programs
-         WHERE epg_channel_id IN (${placeholders})
+         WHERE (playlist_id, epg_channel_id) IN (${wanted.sql})
            AND starts_at < ? AND ends_at > ?
          ORDER BY starts_at`
       )
-      .all(...epgIds, endsAt, startsAt) as EpgRow[]
+      .all(...wanted.params, endsAt, startsAt) as EpgRow[]
 
     for (const row of rows) {
-      const program = toProgram(row)
-      const bucket = byChannel.get(program.epgChannelId)
-      if (bucket) bucket.push(program)
-      else byChannel.set(program.epgChannelId, [program])
+      const key = guideKey(row.playlist_id, row.epg_channel_id)
+      const bucket = byChannel.get(key)
+      if (bucket) bucket.push(toProgram(row))
+      else byChannel.set(key, [toProgram(row)])
     }
   }
 
   const rows: GuideRow[] = channels.map((channel) => ({
     channel,
-    programmes: channel.epgChannelId ? byChannel.get(channel.epgChannelId) ?? [] : []
+    programmes: channel.epgChannelId
+      ? byChannel.get(guideKey(channel.epgSourceId, channel.epgChannelId)) ?? []
+      : []
   }))
 
   return { startsAt, endsAt, rows, totalChannels: rows.length }
 }
 
-export function programmesForChannel(epgChannelId: string, from: number, to: number): EpgProgram[] {
+export function programmesForChannel(
+  sourceId: number,
+  epgChannelId: string,
+  from: number,
+  to: number
+): EpgProgram[] {
   const rows = getDb()
     .prepare(
       `SELECT * FROM epg_programs
-       WHERE epg_channel_id = ? AND starts_at < ? AND ends_at > ?
+       WHERE playlist_id = ? AND epg_channel_id = ? AND starts_at < ? AND ends_at > ?
        ORDER BY starts_at`
     )
-    .all(epgChannelId, to, from) as EpgRow[]
+    .all(sourceId, epgChannelId, to, from) as EpgRow[]
   return rows.map(toProgram)
 }
 
@@ -215,6 +226,35 @@ import { fold } from '../index'
  * correction cannot be forgotten in one of them.
  */
 export const EFFECTIVE_EPG_ID = "COALESCE(NULLIF(ch.epg_override_id, ''), NULLIF(ch.epg_channel_id, ''))"
+
+/**
+ * The source whose guide that id is in.
+ *
+ * An id means nothing without it. Providers number their guides "ch12", and
+ * two accounts with one provider hold the same ids twice, so looking an id up
+ * on its own finds somebody else's channel or every programme two times over.
+ */
+export const EFFECTIVE_EPG_SOURCE =
+  "CASE WHEN NULLIF(ch.epg_override_id, '') IS NULL THEN ch.playlist_id ELSE COALESCE(ch.epg_override_source, ch.playlist_id) END"
+
+export function guideKey(sourceId: number, epgChannelId: string): string {
+  return `${sourceId} ${epgChannelId}`
+}
+
+/** The right-hand side of `(playlist_id, epg_channel_id) IN (…)`. */
+export function guideKeys(
+  wanted: { sourceId: number; epgChannelId: string | null }[]
+): { sql: string; params: unknown[]; count: number } {
+  const unique = new Map<string, [number, string]>()
+  for (const { sourceId, epgChannelId } of wanted) {
+    if (epgChannelId) unique.set(guideKey(sourceId, epgChannelId), [sourceId, epgChannelId])
+  }
+  return {
+    sql: `VALUES ${[...unique].map(() => '(?, ?)').join(', ')}`,
+    params: [...unique.values()].flat(),
+    count: unique.size
+  }
+}
 
 export function replaceGuideChannels(playlistId: number, channels: EpgGuideChannel[]): number {
   const db = getDb()
@@ -267,15 +307,17 @@ export function matchRows(playlistId: number, onlyUnmatched: boolean): EpgMatchR
               NULLIF(ch.epg_override_id, '') AS overrideId,
               ch.epg_override_auto AS overrideAuto,
               gc.display_name AS matchedName,
+              CASE WHEN gc.playlist_id <> ch.playlist_id THEN src.name END AS matchedSource,
               CASE WHEN EXISTS (
                 SELECT 1 FROM epg_programs p
-                WHERE p.playlist_id = ch.playlist_id
+                WHERE p.playlist_id = ${EFFECTIVE_EPG_SOURCE}
                   AND p.epg_channel_id = ${EFFECTIVE_EPG_ID}
               ) THEN 1 ELSE 0 END AS matched
        FROM channels ch
        LEFT JOIN epg_channels gc
-              ON gc.playlist_id = ch.playlist_id
+              ON gc.playlist_id = ${EFFECTIVE_EPG_SOURCE}
              AND gc.epg_channel_id = ${EFFECTIVE_EPG_ID}
+       LEFT JOIN playlists src ON src.id = gc.playlist_id
        WHERE ch.playlist_id = ? AND ch.kind = 'live' AND ch.hidden = 0
        ORDER BY ch.name_folded`
     )
@@ -293,18 +335,98 @@ export function matchRows(playlistId: number, onlyUnmatched: boolean): EpgMatchR
   return onlyUnmatched ? mapped.filter((row) => !row.matched) : mapped
 }
 
-export function setOverride(channelId: number, epgChannelId: string | null, auto: boolean): void {
+/** A choice made by hand, or null to go back to the provider's own id. */
+export function setOverride(channelId: number, epgChannelId: string | null, sourceId: number | null): void {
   getDb()
-    .prepare('UPDATE channels SET epg_override_id = ?, epg_override_auto = ? WHERE id = ?')
-    .run(epgChannelId, auto ? 1 : 0, channelId)
+    .prepare(
+      'UPDATE channels SET epg_override_id = ?, epg_override_source = ?, epg_override_auto = 0 WHERE id = ?'
+    )
+    .run(epgChannelId, epgChannelId === null ? null : sourceId, channelId)
 }
 
-/** Clears only the matcher's own choices, leaving manual ones intact. */
-export function clearAutoOverrides(playlistId: number): number {
+/* ---- what the matcher reads and writes ---- */
+
+/** Every guide channel that has something on, in every source. */
+export function guideEntries(): { sourceId: number; epgChannelId: string; displayName: string }[] {
   return getDb()
     .prepare(
-      `UPDATE channels SET epg_override_id = NULL, epg_override_auto = 0
-       WHERE playlist_id = ? AND epg_override_auto = 1`
+      `SELECT gc.playlist_id AS sourceId, gc.epg_channel_id AS epgChannelId, gc.display_name AS displayName
+       FROM epg_channels gc
+       WHERE EXISTS (
+         SELECT 1 FROM epg_programs p
+         WHERE p.playlist_id = gc.playlist_id AND p.epg_channel_id = gc.epg_channel_id
+       )
+       ORDER BY gc.playlist_id, gc.id`
     )
-    .run(playlistId).changes
+    .all() as { sourceId: number; epgChannelId: string; displayName: string }[]
+}
+
+export interface MatchableChannel {
+  channelId: number
+  name: string
+  category: string
+  providerEpgId: string | null
+  overrideId: string | null
+  overrideSource: number | null
+  overrideAuto: boolean
+  /** Whether the provider's id leads to programmes, so nothing needs finding. */
+  ownIdWorks: boolean
+}
+
+export function channelsToMatch(playlistId: number): MatchableChannel[] {
+  const db = getDb()
+  const working = new Set(
+    db
+      .prepare('SELECT DISTINCT epg_channel_id FROM epg_programs WHERE playlist_id = ?')
+      .pluck()
+      .all(playlistId) as string[]
+  )
+
+  const rows = db
+    .prepare(
+      `SELECT ch.id AS channelId, ch.name AS name, COALESCE(cat.name, '') AS category,
+              NULLIF(ch.epg_channel_id, '') AS providerEpgId,
+              NULLIF(ch.epg_override_id, '') AS overrideId,
+              ch.epg_override_source AS overrideSource,
+              ch.epg_override_auto AS overrideAuto
+       FROM channels ch
+       LEFT JOIN categories cat ON cat.id = ch.category_id
+       WHERE ch.playlist_id = ? AND ch.kind = 'live' AND ch.hidden = 0`
+    )
+    .all(playlistId) as (Omit<MatchableChannel, 'overrideAuto' | 'ownIdWorks'> & { overrideAuto: number })[]
+
+  return rows.map((row) => ({
+    ...row,
+    overrideAuto: row.overrideAuto === 1,
+    ownIdWorks: row.providerEpgId !== null && working.has(row.providerEpgId)
+  }))
+}
+
+export interface GuideChoice {
+  channelId: number
+  epgChannelId: string | null
+  sourceId: number | null
+}
+
+/** Stores what the matcher found, except where somebody chose meanwhile. */
+export function applyGuideChoices(choices: GuideChoice[]): void {
+  const db = getDb()
+  const update = db.prepare(
+    `UPDATE channels SET epg_override_id = ?, epg_override_source = ?, epg_override_auto = ?
+     WHERE id = ? AND (NULLIF(epg_override_id, '') IS NULL OR epg_override_auto = 1)`
+  )
+  db.transaction(() => {
+    for (const { channelId, epgChannelId, sourceId } of choices) {
+      update.run(epgChannelId, sourceId, epgChannelId === null ? 0 : 1, channelId)
+    }
+  })()
+}
+
+/** Keeps the count on the guide screen true after a matching pass. */
+export function refreshMatchedCount(playlistId: number): void {
+  const stored = getDb().prepare('SELECT 1 FROM epg_state WHERE playlist_id = ?').get(playlistId)
+  if (!stored) return
+  getDb()
+    .prepare('UPDATE epg_state SET matched_channels = ? WHERE playlist_id = ?')
+    .run(coverage(playlistId).matched, playlistId)
 }

@@ -110,6 +110,17 @@ interface RawEpisode {
 /* Client                                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * What a catalogue row holds in place of an address.
+ *
+ * The address has the username and password in its path. It was always rebuilt
+ * at play time and never read back, and it was written to the database all the
+ * same, on every row.
+ */
+function storedReference(externalId: string): string {
+  return `xtream:${externalId}`
+}
+
 export class XtreamClient {
   constructor(
     private readonly credentials: XtreamCredentials,
@@ -176,7 +187,7 @@ export class XtreamClient {
           number: toInt(stream.num),
           logoUrl: stream.stream_icon || null,
           epgChannelId: stream.epg_channel_id || null,
-          streamUrl: this.liveStreamUrl(id),
+          streamUrl: storedReference(id),
           containerExtension: 'ts',
           isAdult: false,
           catchupDays: catchupDays(stream)
@@ -203,7 +214,7 @@ export class XtreamClient {
           name: (stream.name ?? '').trim() || `Movie ${id}`,
           categoryExternalId: str(stream.category_id),
           logoUrl: stream.stream_icon || null,
-          streamUrl: this.vodStreamUrl(id, extension),
+          streamUrl: storedReference(`vod:${id}`),
           containerExtension: extension,
           isAdult: false,
           rating: vodRating(stream.rating, stream.rating_5based),

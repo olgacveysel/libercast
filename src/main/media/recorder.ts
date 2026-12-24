@@ -13,6 +13,7 @@ import { buildRecordArgs, recordingContainer, redactArgs, type StreamCodecs } fr
 import { binaries, ffmpegPath } from './binaries'
 import { knownProbe, probeStream } from './probe'
 import { connections, contentionWarning } from './connections'
+import { awake } from '@main/util/awake'
 
 const log = createLogger('recorder')
 
@@ -336,7 +337,10 @@ class Recorder {
       filePath,
       stopping: false,
       done,
-      release: connections.hold(recording.playlistId, 'recording', recording.channelName)
+      release: releaseBoth(
+        connections.hold(recording.playlistId, 'recording', recording.channelName),
+        awake.hold(`recording ${recording.title}`)
+      )
     }
     this.jobs.set(recording.id, job)
 
@@ -518,6 +522,14 @@ export async function canBeOpened(filePath: string): Promise<boolean> {
       }
     )
   })
+}
+
+/** Ends two holds together, since a recording has exactly one end. */
+function releaseBoth(first: () => void, second: () => void): () => void {
+  return () => {
+    first()
+    second()
+  }
 }
 
 export const recorder = new Recorder()

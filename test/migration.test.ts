@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { MIGRATIONS, migrate } from '@main/db/migrations'
+import { CLEARS_GUIDE_MATCHES, MIGRATIONS, migrate } from '@main/db/migrations'
 
 let failures = 0
 function check(label: string, condition: boolean, detail?: unknown): void {
@@ -146,6 +146,30 @@ check(
     return row.warning === null
   })()
 )
+
+// Guide corrections from before they could point into another source's guide.
+console.log('\nUpgrading guide corrections')
+const corrected = new Database(':memory:')
+corrected.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)')
+for (const step of MIGRATIONS.filter((m) => m.version < CLEARS_GUIDE_MATCHES)) {
+  corrected.exec(step.up)
+  corrected.prepare('INSERT INTO schema_migrations VALUES (?, ?, ?)').run(step.version, step.name, now)
+}
+corrected
+  .prepare(`INSERT INTO playlists (name, kind, url, epg_offset_min, enabled, sort_order, created_at) VALUES ('P', 'm3u', 'x', 0, 1, 0, ?)`)
+  .run(now)
+const correction = corrected.prepare(
+  `INSERT INTO channels (playlist_id, external_id, name, name_folded, stream_url, kind, epg_override_id, epg_override_auto, added_at, seen_at)
+   VALUES (1, ?, 'Vale', 'vale', 'x', 'live', 'vale.uk', ?, ?, ?)`
+)
+correction.run('guessed', 1, now, now)
+correction.run('chosen', 0, now, now)
+check('the step is reported, so matching runs again', migrate(corrected).includes(CLEARS_GUIDE_MATCHES))
+const corrections = corrected
+  .prepare('SELECT epg_override_id AS id, epg_override_source AS source FROM channels ORDER BY id')
+  .all() as { id: string | null; source: number | null }[]
+check('a guess is cleared', corrections[0]?.id === null, corrections[0])
+check('a choice by hand is kept, in its own guide', corrections[1]?.id === 'vale.uk' && corrections[1].source === null, corrections[1])
 
 migrate(db)
 check('re-running the migration is a no-op', (db.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as { n: number }).n === MIGRATIONS.length)
