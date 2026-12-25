@@ -54,7 +54,7 @@ async function main() {
     width: 1280,
     height: 860,
     show: true,
-    webPreferences: { preload: join(__dirname, 'folders-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'folders-preload.cjs'), sandbox: false } // the stand-in preload loads a file beside it
   })
 
   await window.loadFile(join(__dirname, '..', '..', 'out', 'renderer', 'index.html'))

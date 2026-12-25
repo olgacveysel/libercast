@@ -42,7 +42,7 @@ for (const file of files) {
       },
       // Native and binary-shipping packages resolve their own paths from
       // __dirname, which bundling would relocate.
-      external: ['better-sqlite3', 'ffmpeg-static', 'ffprobe-static'],
+      external: ['better-sqlite3'],
       logLevel: 'error'
     })
   } catch {

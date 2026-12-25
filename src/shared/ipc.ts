@@ -199,7 +199,8 @@ export interface IpcContract {
   'settings:set': { req: Partial<AppSettings>; res: AppSettings }
 
   'dialog:pickM3uFile': { req: void; res: string | null }
-  'dialog:pickFolder': { req: void; res: string | null }
+  /** Asks for a folder and stores it. Null when the dialog was closed. */
+  'settings:pickFolder': { req: 'ffmpegPath' | 'recordingsPath' | 'downloadsPath'; res: AppSettings | null }
 
   'window:minimize': { req: void; res: void }
   'window:toggleMaximize': { req: void; res: boolean }
@@ -402,7 +403,7 @@ export const IPC_CHANNELS: IpcChannel[] = [
   'settings:get',
   'settings:set',
   'dialog:pickM3uFile',
-  'dialog:pickFolder',
+  'settings:pickFolder',
   'window:minimize',
   'window:toggleMaximize',
   'window:close',

@@ -20,7 +20,7 @@
  * it is known in advance: `out`, `node_modules`, `package.json`. Anything else
  * arrived by accident.
  */
-const { openSync, readSync, closeSync, statSync } = require('node:fs')
+const { existsSync, openSync, readSync, closeSync, statSync } = require('node:fs')
 const { join } = require('node:path')
 
 /** Anything beyond this is not a dependency, it is a mistake. */
@@ -67,6 +67,15 @@ function topLevelEntries(path) {
 }
 
 exports.default = async function afterPack(context) {
+  // A missing folder under `extraResources` is only a warning to
+  // electron-builder, and a player without ffmpeg opens no channel.
+  const suffix = context.electronPlatformName === 'win32' ? '.exe' : ''
+  for (const name of ['ffmpeg', 'ffprobe']) {
+    if (!existsSync(join(context.appOutDir, 'resources', 'ffmpeg', 'bin', name + suffix))) {
+      throw new Error(`${name} is not in the package. Run: node tools/fetch-ffmpeg.mjs`)
+    }
+  }
+
   const asar = join(context.appOutDir, 'resources', 'app.asar')
 
   let size

@@ -1,5 +1,6 @@
 import type { EpgProgram, EpgState, GuideRow, GuideWindow, ChannelQuery } from '@shared/types'
 import type { ParsedProgramme } from '@main/sources/types'
+import type { Steps } from '@main/util/steps'
 import { getDb } from '../index'
 import { queryChannels } from './catalog'
 
@@ -47,18 +48,44 @@ export function programmeWatermark(playlistId: number): number {
   return row.high
 }
 
+/** Programmes removed between two pauses. */
+const PROGRAMMES_PER_STEP = 2000
+/** And channels, whose programmes run to a few hundred each. */
+const CHANNELS_PER_STEP = 10
+
+/**
+ * Removes one source's programmes on one side of the watermark.
+ *
+ * Channel by channel, because that is how they lie in the index and mostly in
+ * the table: taking them in order of id touched every page again and again, and
+ * was fifteen times slower than one large delete.
+ */
+function* dropSide(playlistId: number, side: '<=' | '>', watermark: number): Steps<void> {
+  const db = getDb()
+  const channels = db
+    .prepare('SELECT DISTINCT epg_channel_id FROM epg_programs WHERE playlist_id = ?')
+    .pluck()
+    .all(playlistId) as string[]
+  const drop = db.prepare(
+    `DELETE FROM epg_programs WHERE playlist_id = ? AND epg_channel_id = ? AND id ${side} ?`
+  )
+  const piece = db.transaction((from: number) => {
+    for (const channel of channels.slice(from, from + CHANNELS_PER_STEP)) drop.run(playlistId, channel, watermark)
+  })
+  for (let from = 0; from < channels.length; from += CHANNELS_PER_STEP) {
+    yield
+    piece(from)
+  }
+}
+
 /** Drops the guide that was there before the watermark: the refresh worked. */
-export function dropProgramsUpTo(playlistId: number, watermark: number): void {
-  getDb()
-    .prepare('DELETE FROM epg_programs WHERE playlist_id = ? AND id <= ?')
-    .run(playlistId, watermark)
+export function dropProgramsUpTo(playlistId: number, watermark: number): Steps<void> {
+  return dropSide(playlistId, '<=', watermark)
 }
 
 /** Drops what this refresh inserted: it did not work, so the old guide stays. */
-export function dropProgramsAfter(playlistId: number, watermark: number): void {
-  getDb()
-    .prepare('DELETE FROM epg_programs WHERE playlist_id = ? AND id > ?')
-    .run(playlistId, watermark)
+export function dropProgramsAfter(playlistId: number, watermark: number): Steps<void> {
+  return dropSide(playlistId, '>', watermark)
 }
 
 export function clearPrograms(playlistId: number): void {
@@ -92,8 +119,18 @@ export function insertPrograms(playlistId: number, programmes: ParsedProgramme[]
 }
 
 /** Guide data older than the cutoff is dead weight; drop it after a refresh. */
-export function prunePrograms(before: number): number {
-  return getDb().prepare('DELETE FROM epg_programs WHERE ends_at < ?').run(before).changes
+export function* prunePrograms(before: number): Steps<number> {
+  const drop = getDb().prepare(
+    `DELETE FROM epg_programs WHERE id IN (
+       SELECT id FROM epg_programs WHERE ends_at < ? LIMIT ${PROGRAMMES_PER_STEP}
+     )`
+  )
+  for (let total = 0; ; ) {
+    const { changes } = drop.run(before)
+    total += changes
+    if (changes < PROGRAMMES_PER_STEP) return total
+    yield
+  }
 }
 
 /**

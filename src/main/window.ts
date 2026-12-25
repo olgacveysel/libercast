@@ -56,7 +56,9 @@ export function createWindow(): BrowserWindow {
     titleBarStyle: 'hidden',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      // The page decodes whatever a provider sends. Inside Chromium's sandbox a
+      // flaw in a decoder is a crashed tab, not somebody else's program running.
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       // Provider streams are plain HTTP far more often than HTTPS.

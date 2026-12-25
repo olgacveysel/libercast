@@ -129,8 +129,9 @@ export function saveEpisodes(channelId: number, episodes: ParsedEpisode[]): void
 
   const upsert = db.prepare(
     `INSERT INTO series_episodes
-       (channel_id, external_id, season, episode, title, plot, duration_secs, container_extension, still_url)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (channel_id, external_id, season, episode, title, plot, duration_secs, container_extension, still_url,
+        stream_url)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(channel_id, external_id) DO UPDATE SET
        season = excluded.season,
        episode = excluded.episode,
@@ -138,7 +139,8 @@ export function saveEpisodes(channelId: number, episodes: ParsedEpisode[]): void
        plot = excluded.plot,
        duration_secs = excluded.duration_secs,
        container_extension = excluded.container_extension,
-       still_url = excluded.still_url`
+       still_url = excluded.still_url,
+       stream_url = excluded.stream_url`
   )
 
   const write = db.transaction(() => {
@@ -152,7 +154,8 @@ export function saveEpisodes(channelId: number, episodes: ParsedEpisode[]): void
         episode.plot,
         episode.durationSecs,
         episode.containerExtension,
-        episode.stillUrl
+        episode.stillUrl,
+        episode.streamUrl ?? null
       )
     }
   })
@@ -195,6 +198,14 @@ export function getEpisode(id: number): SeriesEpisode | null {
     )
     .get(id) as EpisodeRow | undefined
   return row ? toEpisode(row) : null
+}
+
+/** An episode's own address, for sources that list one. Not for the renderer. */
+export function episodeStreamUrl(id: number): string | null {
+  const row = getDb().prepare('SELECT stream_url AS url FROM series_episodes WHERE id = ?').get(id) as
+    | { url: string | null }
+    | undefined
+  return row?.url ?? null
 }
 
 /** The episode after this one in season/episode order, or null at the end. */

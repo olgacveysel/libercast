@@ -8,14 +8,17 @@ import type { AddressInfo } from 'node:net'
 import type { MediaTrack, MediaTracks, VideoInfo } from '@shared/types'
 import {
   buildStreamArgs,
+  learnFromRefusal,
   looksLikeBadOption,
   planRemux,
   redactArgs,
+  PROCESSOR,
   rejectOption,
   type RemuxPlan,
   type StreamCodecs
 } from './args'
 import { ffmpegPath } from './binaries'
+import { currentEncoder, giveUpOnGraphics, looksLikeEncoderFailure } from './encoder'
 import { sameLanguage } from './languages'
 import { knownProbe, probeStream, rememberProbe, type ProbeResult } from './probe'
 import { connections } from './connections'
@@ -204,8 +207,13 @@ export class StreamServer {
     const url = resolved.url
     const probe = resolved.probe
 
-    if (spec.reencode && this.degrade(url, true)) {
-      log.info(`${spec.label}: the player could not decode it as sent; re-encoding from now on`)
+    if (spec.reencode) {
+      if (this.degrade(url, true)) {
+        log.info(`${spec.label}: the player could not decode it as sent; re-encoding from now on`)
+      } else {
+        // It was already being re-encoded, so what the player refused is ours.
+        giveUpOnGraphics(`the player could not decode ${spec.label}`)
+      }
     }
 
     const audioIndex = chooseAudio(probe.tracks.audio, spec.audioTrack, spec.preferredAudioLanguages)
@@ -300,6 +308,7 @@ export class StreamServer {
     })
 
     const notes = [plan.reason]
+    if (!plan.videoCopy && currentEncoder() !== PROCESSOR) notes.push(`on ${currentEncoder().label}`)
     if (resolved.corrected) notes.push('corrected container')
     if (probe.tracks.audio.length > 1) notes.push(`audio ${audioIndex + 1}/${probe.tracks.audio.length}`)
     if (burnIn) notes.push('subtitles burned in')
@@ -614,7 +623,8 @@ export class StreamServer {
         subtitleIndex: session.subtitleIndex,
         burnInSubtitles: session.burnIn,
         subtitlePath: session.vttPath ?? undefined,
-        absoluteTimestamps: session.absoluteTimeline
+        absoluteTimestamps: session.absoluteTimeline,
+        encoder: currentEncoder()
       })
 
       log.debug('spawning ffmpeg', redactArgs(args).join(' '))
@@ -745,7 +755,11 @@ export class StreamServer {
         // playback attempt until the option stops being sent. Dropping the
         // tuning options and letting the player's own retry come back is the
         // difference between one bad flag degrading playback and ending it.
-        if (looksLikeBadOption(detail)) {
+        if (looksLikeEncoderFailure(detail) && giveUpOnGraphics(detail.split('\n').slice(-1)[0] ?? '')) {
+          log.info(`${session.label}: the next attempt uses the processor`)
+        } else if (learnFromRefusal(session.url, detail)) {
+          log.info(`${session.label}: learned what kind of address this is; the next attempt opens it differently`)
+        } else if (looksLikeBadOption(detail)) {
           const dropped = rejectOption(detail)
           if (dropped) log.warn(`this ffmpeg build does not support -${dropped}; continuing without it`)
         }

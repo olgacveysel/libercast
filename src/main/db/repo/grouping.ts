@@ -1,3 +1,4 @@
+import { runNow, type Steps } from '@main/util/steps'
 import { getDb } from '../index'
 
 /**
@@ -46,40 +47,75 @@ const PREFIX = (key: string): string => `substr(${key}, 1, instr(${key}, ' ') - 
  * provider offers, so importing one playlist can change the grouping of
  * another's channels.
  *
- * Costs about 600 ms on 150,000 channels and proportionally less on anything
- * smaller, inside a sync that already takes seconds.
+ * Only rows whose answer changed are written. Most syncs change none, and
+ * writing all of them again was most of what this cost.
  */
 export function rebuildGrouping(): void {
+  runNow(groupingSteps())
+}
+
+/** Channels looked at between two pauses. */
+const IDS_PER_STEP = 2000
+
+/** Two passes may overlap, so each keeps its working table under its own name. */
+let passes = 0
+
+export function* groupingSteps(): Steps<void> {
   const db = getDb()
+  const table = `temp.grouping_${(passes += 1)}`
 
-  db.transaction(() => {
-    // The provider's position in the user's ordering, which decides whose
-    // copy represents a group when nobody has starred one.
-    db.exec(
-      `UPDATE channels
-          SET playlist_sort = COALESCE(
-                (SELECT p.sort_order FROM playlists p WHERE p.id = channels.playlist_id), 0)`
-    )
+  db.exec(
+    `CREATE TEMP TABLE ${table.slice(5)} AS SELECT DISTINCT gkey FROM (SELECT ${RAW_KEY} AS gkey FROM channels ch)`
+  )
+  yield
+  try {
+    db.exec(`CREATE UNIQUE INDEX ${table}_key ON ${table.slice(5)}(gkey)`)
+    yield
 
-    db.exec(
-      `WITH raw AS (SELECT ch.id, ${RAW_KEY} AS gkey FROM channels ch),
-            keys AS (SELECT DISTINCT gkey FROM raw),
-            usable AS (
-              SELECT ${WITHOUT_PREFIX('k.gkey')} AS base
-              FROM keys k
-              WHERE ${WITHOUT_PREFIX('k.gkey')} IS NOT NULL
-                AND ${WITHOUT_PREFIX('k.gkey')} IN (SELECT gkey FROM keys)
-              GROUP BY base
-              HAVING COUNT(DISTINCT ${PREFIX('k.gkey')}) = 1
-            )
-       UPDATE channels
-          SET group_key = (
-                SELECT COALESCE(
-                         (SELECT u.base FROM usable u WHERE u.base = ${WITHOUT_PREFIX('r.gkey')}),
-                         r.gkey)
-                FROM raw r WHERE r.id = channels.id)`
+    // Names that may lose their prefix: the bare form exists, and only one
+    // prefix ever stands in front of it.
+    const usable = new Set(
+      db
+        .prepare(
+          `SELECT ${WITHOUT_PREFIX('k.gkey')} AS base
+           FROM ${table} k
+           WHERE ${WITHOUT_PREFIX('k.gkey')} IS NOT NULL
+             AND ${WITHOUT_PREFIX('k.gkey')} IN (SELECT gkey FROM ${table})
+           GROUP BY base
+           HAVING COUNT(DISTINCT ${PREFIX('k.gkey')}) = 1`
+        )
+        .pluck()
+        .all() as string[]
     )
-  })()
+    yield
+
+    const read = db.prepare(
+      `SELECT ch.id AS id, ${RAW_KEY} AS gkey, ch.group_key AS groupKey, ch.playlist_sort AS sort,
+              COALESCE((SELECT p.sort_order FROM playlists p WHERE p.id = ch.playlist_id), 0) AS wantedSort
+       FROM channels ch WHERE ch.id > ? ORDER BY ch.id LIMIT ${IDS_PER_STEP}`
+    )
+    const strip = db.prepare(`SELECT ${WITHOUT_PREFIX('one.gkey')} FROM (SELECT ? AS gkey) one`).pluck()
+    const write = db.prepare('UPDATE channels SET group_key = ?, playlist_sort = ? WHERE id = ?')
+
+    const piece = db.transaction((after: number): number | null => {
+      const rows = read.all(after) as { id: number; gkey: string; groupKey: string; sort: number; wantedSort: number }[]
+      for (const row of rows) {
+        const base = usable.size > 0 ? (strip.get(row.gkey) as string | null) : null
+        const wanted = base !== null && usable.has(base) ? base : row.gkey
+        // The sort is the provider's position in the user's ordering, which
+        // decides whose copy represents a group when nobody has starred one.
+        if (wanted !== row.groupKey || row.wantedSort !== row.sort) write.run(wanted, row.wantedSort, row.id)
+      }
+      return rows.length === IDS_PER_STEP ? rows[rows.length - 1]!.id : null
+    })
+
+    for (let after: number | null = 0; after !== null; ) {
+      after = piece(after)
+      yield
+    }
+  } finally {
+    db.exec(`DROP TABLE IF EXISTS ${table}`)
+  }
 }
 
 /**

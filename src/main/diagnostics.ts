@@ -4,6 +4,7 @@ import type { DiagnosticsReport } from '@shared/types'
 import { connections, limitFor } from '@main/media/connections'
 import { getPlaylist } from '@main/db/repo/playlists'
 import { binaries } from '@main/media/binaries'
+import { currentEncoder } from '@main/media/encoder'
 import { getSettings } from '@main/db/repo/settings'
 import { logFilePath } from '@main/util/logfile'
 
@@ -65,6 +66,7 @@ export function collectDiagnostics(): DiagnosticsReport {
     media: {
       ffmpeg: resolved.ffmpeg,
       ffmpegSource: resolved.source.ffmpeg,
+      encoder: currentEncoder().name,
       ffprobe: resolved.ffprobe,
       ffprobeSource: resolved.source.ffprobe
     },
@@ -116,6 +118,7 @@ export function formatDiagnostics(report: DiagnosticsReport, stream?: string | n
     '',
     `ffmpeg       ${report.media.ffmpeg ?? 'not found'} (${report.media.ffmpegSource})`,
     `ffprobe      ${report.media.ffprobe ?? 'not found'} (${report.media.ffprobeSource})`,
+    `Re-encoding  ${report.media.encoder}`,
     `Log file     ${report.logPath ?? 'none yet'}`
   )
 

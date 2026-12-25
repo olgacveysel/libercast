@@ -121,7 +121,7 @@ check(
 // quietly moved into EXEMPT.
 console.log('\nThe two that have broken before')
 check('setup installs Electron', setup.includes('node_modules/electron/install.js'), setup)
-check('setup installs ffmpeg', setup.includes('node_modules/ffmpeg-static/install.js'), setup)
+check('setup fetches ffmpeg', setup.includes('tools/fetch-ffmpeg.mjs'), setup)
 
 // An exemption for something no longer installed is a stale note, and stale
 // notes are how the list drifted in the first place.

@@ -17,13 +17,13 @@ import * as subtitleSearch from '@main/media/subtitleSearch'
 import { rejectAlternate } from '@main/db/repo/failoverRejects'
 import { credentialStorage, deletePassword, setPassword } from '@main/secure/credentials'
 import * as parental from '@main/secure/parental'
-import { accountFor, syncPlaylist, testSource } from '@main/sources'
+import { accountFor, forgetPortal, syncPlaylist, testSource } from '@main/sources'
 import { refreshEpg } from '@main/sources/epg'
 import { matchEverySource, matchGuides, suggestionsFor } from '@main/sources/guideMatching'
 import { movieInfo, nextEpisodeOf, previousEpisodeOf, seriesDetail } from '@main/sources/vod'
 import { binaries, hasFfmpeg, setFfmpegOverride } from '@main/media/binaries'
 import { autoRefresh } from '@main/autoRefresh'
-import { checkPathSetting, checkPathSettings } from './paths'
+import { checkPathSetting, checkPathSettings, PATH_SETTINGS } from './paths'
 import * as tmdb from '@main/sources/tmdbMeta'
 import { collectDiagnostics, formatDiagnostics } from '@main/diagnostics'
 import { downloader } from '@main/media/downloader'
@@ -32,6 +32,7 @@ import { loadSubtitleFile, SUBTITLE_EXTENSIONS } from '@main/media/externalSubti
 import { openStream } from '@main/media/openStream'
 import { streamServer } from '@main/media/streamServer'
 import { XtreamClient } from '@main/sources/xtream'
+import { isMacAddress, normalizeMac } from '@main/sources/stalker'
 import { createLogger, errorMessage } from '@main/util/logger'
 import { getMainWindow } from '@main/window'
 import { logFilePath, logFolder } from '@main/util/logfile'
@@ -88,8 +89,16 @@ export function registerIpcHandlers(): void {
   })
 
   handle('playlists:update', ({ id, patch }) => {
+    const before = playlists.getPlaylist(id)
+    if (before?.kind === 'xtream' && patch.url) patch = { ...patch, url: XtreamClient.normalizeBaseUrl(patch.url) }
+    if (patch.macAddress) {
+      if (!isMacAddress(patch.macAddress)) throw new Error('That does not look like a MAC address.')
+      patch = { ...patch, macAddress: normalizeMac(patch.macAddress) }
+    }
     const updated = playlists.updatePlaylist(id, patch)
-    if (patch.password !== undefined) setPassword(id, patch.password)
+    // Empty means unchanged: the interface is never given the stored one to show.
+    if (patch.password) setPassword(id, patch.password)
+    forgetPortal(id)
     return updated
   })
 
@@ -390,7 +399,6 @@ export function registerIpcHandlers(): void {
 
   handle('settings:get', () => settings.getSettings())
   handle('settings:set', (patch) => {
-    // Three of these become a spawned process or a directory written into.
     checkPathSettings(patch as Record<string, unknown>)
 
     const updated = settings.setSettings(patch)
@@ -413,11 +421,17 @@ export function registerIpcHandlers(): void {
     return result.canceled ? null : result.filePaths[0] ?? null
   })
 
-  handle('dialog:pickFolder', async () => {
+  handle('settings:pickFolder', async (key) => {
+    if (!PATH_SETTINGS.includes(key)) throw new Error('That is not a folder setting.')
     const window = getMainWindow()
     if (!window) return null
     const result = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'] })
-    return result.canceled ? null : result.filePaths[0] ?? null
+    const folder = result.canceled ? undefined : result.filePaths[0]
+    if (!folder) return null
+
+    const updated = settings.setSettings({ [key]: folder })
+    if (key === 'ffmpegPath') setFfmpegOverride(updated.ffmpegPath)
+    return updated
   })
 
   /* ---------------- window ---------------- */

@@ -388,7 +388,7 @@ export const tr: Record<TranslationKey, string> = {
   'settings.accentSwatch': '{color} vurgu rengi',
   'settings.playback': 'Oynatma',
   'settings.hwAccel': 'Donanım hızlandırma',
-  'settings.hwAccelBody': 'Videoyu çözmek için ekran kartını kullanır. Yalnızca görüntü yırtılıyor ya da oynatma çöküyorsa kapat.',
+  'settings.hwAccelBody': 'Videoyu çözmek ve olduğu gibi oynatılamayan kanalları dönüştürmek için ekran kartını kullanır. Yalnızca görüntü yırtılıyor ya da oynatma çöküyorsa kapat.',
   'settings.tvNav': 'Kumandayla gezin',
   'settings.tvNavBody': 'LiberCast’i televizyonda kullanmak için. Ok tuşları kaydırmak yerine ekrandaki öğeler arasında gezinir ve seçili olan açıkça belirtilir. Oynatıcı ok tuşlarını bırakır; bunun yerine kumandanın kendi ses ve oynatma tuşlarını kullanır. Yeniden başlatınca etkin olur.',
   'settings.streamInfo': 'Yayın bilgilerini göster',
@@ -409,6 +409,9 @@ export const tr: Record<TranslationKey, string> = {
   'settings.clear': 'Temizle',
   'settings.concurrentDownloads': 'Eşzamanlı indirme',
   'settings.concurrentDownloadsBody': 'Her indirme sağlayıcına bir bağlantı tutar. Çoğu hesap çok az bağlantıya izin verdiğinden, birden fazlası oynatmayı büsbütün engelleyebilir.',
+  'settings.addressBody': 'Sağlayıcın yenisini verdiğinde değiştir. Favoriler ve geçmiş kalır.',
+  'settings.addressBodyList': 'Sağlayıcın yenisini verdiğinde değiştir, sonra eşitle. Kanalların adresleri de değişirse bu listedeki favoriler kaybolur.',
+  'settings.passwordUnchanged': 'Değiştirmemek için boş bırak',
   'settings.xmltvUrl': 'XMLTV adresi',
   'settings.xmltvUrlHint': 'Sağlayıcının kendi rehberi için boş bırak',
   'settings.xmltvBody': 'Düz XML ya da gzip. Doldurulursa sağlayıcının rehberinin yerine geçer.',
@@ -697,7 +700,7 @@ export const tr: Record<TranslationKey, string> = {
   /* Backup and restore */
   'backup.includePasswords': 'Sağlayıcı şifrelerini de ekle',
   'backup.includePasswordsBody':
-    'Varsayılan olarak kapalıdır. Açarsan bir parola istenir ve yedeğin tamamı o parolayla şifrelenir.',
+    'Varsayılan olarak kapalı. Kapalıyken giriş bilgisi içeren adresler ve portal MAC adresleri de yedeğe yazılmaz. Açmak için parola gerekir ve yedeğin tamamı onunla şifrelenir.',
   'backup.create': 'Yedek oluştur',
   'backup.createBody': 'Kaynaklar, favoriler, izleme geçmişi ve konumları, bir de ayarların.',
   'backup.passphraseRequired': 'Parola (zorunlu)',
@@ -724,7 +727,7 @@ export const tr: Record<TranslationKey, string> = {
     '{playlists} kaynak, {favorites} favori, {progress} izleme konumu geri yüklendi.',
   'backup.restoredMany':
     '{playlists} kaynak, {favorites} favori, {progress} izleme konumu geri yüklendi.',
-  'backup.reenterPassword': 'Şu kaynakların şifresini yeniden gir:',
+  'backup.reenterPassword': 'Adresi ya da giriş bilgilerini Ayarlar, Kaynaklar bölümünde yeniden gir:',
   'backup.syncToReattach': 'Henüz eşleşmeyenlerin yeniden bağlanması için her kaynağı eşitle.',
 
   /* Account panel */

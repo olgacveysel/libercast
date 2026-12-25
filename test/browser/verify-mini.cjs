@@ -62,7 +62,7 @@ async function main() {
 
   const window = new BrowserWindow({
     width: 1400, height: 900, show: true,
-    webPreferences: { preload: join(__dirname, 'mini-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'mini-preload.cjs'), sandbox: true }
   })
 
   await window.loadFile(join(__dirname, '..', '..', 'out', 'renderer', 'index.html'), {

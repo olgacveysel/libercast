@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { app } from 'electron'
 import { createLogger, errorMessage } from '@main/util/logger'
@@ -40,7 +40,10 @@ export function adoptPreviousUserData(): void {
 
   // Already has data of its own — either a fresh install that has run, or a
   // previous adoption. Either way, never overwrite it.
-  if (DATABASE_NAMES.some((name) => existsSync(join(current, name)))) return
+  if (DATABASE_NAMES.some((name) => existsSync(join(current, name)))) {
+    dropLeftover(current)
+    return
+  }
 
   const parent = dirname(current)
 
@@ -62,6 +65,27 @@ export function adoptPreviousUserData(): void {
       log.warn('could not carry over the previous data', errorMessage(error))
     }
     return
+  }
+}
+
+/**
+ * Removes the copy under the old name that an adoption left beside the new one.
+ *
+ * Nothing has read it since, and it still holds every provider address with
+ * the login in it. Only this copy: the folder the data came from is the user's
+ * original and stays, as promised above.
+ */
+function dropLeftover(folder: string): void {
+  const inUse = join(folder, DATABASE_NAMES[0]!)
+  const leftover = join(folder, DATABASE_NAMES[1]!)
+  // The one in use has to be a real database first, not the empty file of a
+  // start that went wrong.
+  if (!existsSync(leftover) || !existsSync(inUse) || statSync(inUse).size < 4096) return
+  try {
+    for (const suffix of ['', '-wal', '-shm']) rmSync(`${leftover}${suffix}`, { force: true })
+    log.info('removed an unused copy of the database from before the rename')
+  } catch (error) {
+    log.warn('could not remove the unused database copy', errorMessage(error))
   }
 }
 

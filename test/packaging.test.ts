@@ -34,10 +34,15 @@ function check(label: string, condition: boolean, detail?: unknown): void {
   }
 }
 
+interface PlatformConfig {
+  files?: string[]
+  extraResources?: { from: string; to: string }[]
+}
+
 interface BuilderConfig {
   files?: string[]
-  win?: { files?: string[] }
-  linux?: { files?: string[] }
+  win?: PlatformConfig
+  linux?: PlatformConfig
   asarUnpack?: string[]
 }
 
@@ -73,7 +78,7 @@ check('Linux repeats every common exclusion', missingFromLinux.length === 0, mis
  * package.
  */
 console.log('\nThings that must never be packaged')
-const MUST_EXCLUDE = ['.git', 'src', 'test', 'release', 'Claude outputs']
+const MUST_EXCLUDE = ['.git', 'src', 'test', 'release', 'vendor', 'Claude outputs']
 
 for (const name of MUST_EXCLUDE) {
   // Both spellings: the directory, and everything under it.
@@ -107,11 +112,16 @@ check(
   unpack.some((pattern) => pattern.includes('better-sqlite3')),
   unpack
 )
-check(
-  'ffmpeg is still unpacked',
-  unpack.some((pattern) => pattern.includes('ffmpeg-static')),
-  unpack
-)
+for (const [label, platform, folder] of [
+  ['Windows', config.win, 'vendor/ffmpeg/win32-x64'],
+  ['Linux', config.linux, 'vendor/ffmpeg/linux-x64']
+] as const) {
+  check(
+    `${label}: ffmpeg is put beside the application`,
+    platform?.extraResources?.some((entry) => entry.from === folder && entry.to === 'ffmpeg') === true,
+    platform?.extraResources
+  )
+}
 check('nothing excludes out/', !common.some((pattern) => /^!out\b/.test(pattern)))
 
 /*

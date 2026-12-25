@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import ffmpegStatic from 'ffmpeg-static'
-import ffprobeStatic from 'ffprobe-static'
+import { app } from 'electron'
 import { createLogger } from '@main/util/logger'
 
 const log = createLogger('media')
@@ -17,30 +16,15 @@ export interface BinaryResolution {
 }
 
 /**
- * ffmpeg and ffprobe ship as real executables, so electron-builder keeps them
- * outside the asar archive (see `asarUnpack`); the packaged path differs from
- * the development one by a single directory segment.
+ * The copy that ships with LiberCast. See tools/fetch-ffmpeg.mjs.
  *
- * The unpacked copy is tried FIRST, before the path the package reported.
- * Checking that one first looks harmless and is not: Electron teaches `fs` to
- * see inside an asar archive, so `existsSync` answers true for a binary that
- * is still packed in it, and the archive path wins. Nothing then appears to be
- * wrong — Electron quietly copies the binary out to a temporary directory to
- * run it — but it copies 80 MB of ffmpeg on every single spawn, and this
- * application spawns one per stream, recording and probe.
- *
- * This only shows up in a packaged build, which is why it survived until the
- * first one.
+ * Only an unpackaged run looks in the working directory: an installed program
+ * must not start whatever is lying in the folder it was launched from.
  */
-export function unpacked(path: string | null | undefined): string | null {
-  if (!path) return null
-
-  if (path.includes('app.asar')) {
-    const relocated = path.replace('app.asar', 'app.asar.unpacked')
-    if (existsSync(relocated)) return relocated
-  }
-
-  return existsSync(path) ? path : null
+function bundledPath(kind: BinaryKind): string {
+  const file = join('bin', process.platform === 'win32' ? `${kind}.exe` : kind)
+  if (app.isPackaged) return join(process.resourcesPath, 'ffmpeg', file)
+  return join(process.cwd(), 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`, file)
 }
 
 function onPath(name: string): string | null {
@@ -55,7 +39,7 @@ function onPath(name: string): string | null {
 
 /**
  * Presence on disk is not enough. A binary can be the wrong architecture, be
- * quarantined by antivirus, or — as seen with some static builds — crash on
+ * quarantined by antivirus, or — as seen with a static build — crash on
  * startup. Running `-version` once costs a few milliseconds and turns a
  * mysterious failure at play time into a clear one at launch.
  */
@@ -139,22 +123,15 @@ function candidates(kind: BinaryKind): Candidate[] {
     if (override.toLowerCase().includes(kind)) list.push({ path: override, source: 'configured path' })
   }
 
-  const bundled: Candidate = {
-    path: unpacked(kind === 'ffmpeg' ? (ffmpegStatic as string | null) : ffprobeStatic.path),
-    source: 'bundled'
-  }
-  const system: Candidate = { path: onPath(kind), source: 'system PATH' }
-
   /*
-   * On Linux the system's own copy comes first, so that the bundled one is not
-   * run at all when there is something better.
-   *
-   * Finding out that the bundled build crashes means letting it crash, and a
-   * desktop that watches for crashes tells the user about it: every launch
-   * opened with "LiberCast has closed unexpectedly" over a LiberCast that was
-   * running perfectly well.
+   * The bundled copy before the system's, on every platform: it is the version
+   * this release was tested with, and a distribution's can be years old.
    */
-  return process.platform === 'linux' ? [...list, system, bundled] : [...list, bundled, system]
+  return [
+    ...list,
+    { path: bundledPath(kind), source: 'bundled' },
+    { path: onPath(kind), source: 'system PATH' }
+  ]
 }
 
 export function binaries(): BinaryResolution {

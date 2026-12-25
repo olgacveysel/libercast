@@ -4,7 +4,7 @@ import { getChannel } from '@main/db/repo/catalog'
 import { getPlaylist } from '@main/db/repo/playlists'
 import { getDownload } from '@main/db/repo/downloads'
 import { getRecording } from '@main/db/repo/recordings'
-import { getEpisode } from '@main/db/repo/vod'
+import { episodeStreamUrl, getEpisode } from '@main/db/repo/vod'
 import { stalkerClientFor, xtreamClientFor } from '@main/sources'
 import { isBlocked } from '@main/secure/parental'
 
@@ -256,7 +256,20 @@ async function resolveSource(
       }
     }
 
-    if (playlist.kind !== 'xtream') throw new Error('Episodes require an Xtream source or a portal')
+    if (playlist.kind === 'm3u') {
+      const url = episodeStreamUrl(episode.id)
+      if (!url) throw new Error('This episode has no address saved. Sync the source again.')
+      return {
+        url,
+        userAgent: playlist.userAgent,
+        referrer: playlist.referrer,
+        label: `${channel.name} S${episode.season}E${episode.episode}`,
+        durationSecs: episode.durationSecs,
+        isLive: false,
+        alternates: []
+      }
+    }
+
 
     const extension = episode.containerExtension ?? 'mp4'
     const client = xtreamClientFor(playlist)

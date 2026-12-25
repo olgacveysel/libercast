@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { ParsedCatalog, ParsedChannel, ParsedCategory } from './types'
 import { requestText, type FetchOptions } from '@main/util/http'
+import { runInSteps, runNow, type Steps } from '@main/util/steps'
 
-const EXTINF = /^#EXTINF:\s*(-?\d+)\s*(.*?),\s*(.*)$/
+const EXTINF = /^#EXTINF:\s*-?\d+(?:\.\d+)?/
 const ATTRIBUTE = /([a-zA-Z0-9-_]+)="([^"]*)"/g
 const UNCATEGORIZED = '__uncategorized__'
 
@@ -23,19 +24,30 @@ interface Entry {
  * size stalls the process for seconds.
  */
 export function parseM3u(content: string): ParsedCatalog {
+  return runNow(parseSteps(content))
+}
+
+/** Lines, or entries, handled between two pauses. */
+const PER_STEP = 1000
+
+/** The same, a piece at a time. See `util/steps`. */
+export function* parseSteps(content: string): Steps<ParsedCatalog> {
   const entries: Entry[] = []
   let pending: Entry | null = null
+  let read = 0
 
   for (const rawLine of content.split(/\r?\n/)) {
+    if (++read % PER_STEP === 0) yield
     const line = rawLine.trim()
     if (line.length === 0) continue
 
     if (line.startsWith('#EXTINF:')) {
-      const match = EXTINF.exec(line)
-      if (!match) continue
+      const start = EXTINF.exec(line)
+      const comma = start ? titleComma(line, start[0].length) : -1
+      if (!start || comma === -1) continue
       pending = {
-        attributes: parseAttributes(match[2] ?? ''),
-        title: (match[3] ?? '').trim(),
+        attributes: parseAttributes(line.slice(start[0].length, comma)),
+        title: line.slice(comma + 1).trim(),
         url: ''
       }
       continue
@@ -56,7 +68,25 @@ export function parseM3u(content: string): ParsedCatalog {
     }
   }
 
-  return toCatalog(entries)
+  return yield* toCatalog(entries)
+}
+
+/**
+ * Where the attributes end and the title starts: the first comma that is not
+ * inside quotes. `tvg-name="Harbour, Part 2"` and browser names both have
+ * commas of their own, and cutting there loses the category and leaves the
+ * remaining attributes in the title.
+ */
+function titleComma(line: string, from: number): number {
+  let quoted = false
+  for (let i = from; i < line.length; i++) {
+    const letter = line.charCodeAt(i)
+    if (letter === 34) quoted = !quoted
+    else if (letter === 44 && !quoted) return i
+  }
+  // A quote that never closes. The comma after the last one is the best guess.
+  const last = line.indexOf(',', Math.max(from, line.lastIndexOf('"')))
+  return last === -1 ? line.indexOf(',', from) : last
 }
 
 function parseAttributes(source: string): Record<string, string> {
@@ -69,12 +99,14 @@ function parseAttributes(source: string): Record<string, string> {
   return attributes
 }
 
-function toCatalog(entries: Entry[]): ParsedCatalog {
+function* toCatalog(entries: Entry[]): Steps<ParsedCatalog> {
   const categories = new Map<string, ParsedCategory>()
   const channels: ParsedChannel[] = []
   const seen = new Set<string>()
 
+  let done = 0
   for (const entry of entries) {
+    if (++done % PER_STEP === 0) yield
     if (!entry.url) continue
 
     const groupName = entry.attributes['group-title'] || entry.group || ''
@@ -117,10 +149,10 @@ export async function loadM3u(
   options: FetchOptions = {}
 ): Promise<ParsedCatalog> {
   if (source.filePath) {
-    return parseM3u(await readFile(source.filePath, 'utf8'))
+    return runInSteps(parseSteps(await readFile(source.filePath, 'utf8')))
   }
   if (!source.url) throw new Error('M3U source needs either a URL or a file path')
-  return parseM3u(await requestText(source.url, { ...options, timeoutMs: 120_000 }))
+  return runInSteps(parseSteps(await requestText(source.url, { ...options, timeoutMs: 120_000 })))
 }
 
 function slug(value: string): string {

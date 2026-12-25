@@ -1175,6 +1175,8 @@ export interface DiagnosticsReport {
   media: {
     ffmpeg: string | null
     ffmpegSource: string
+    /** What re-encodes a channel the player cannot decode as sent. */
+    encoder: string
     ffprobe: string | null
     ffprobeSource: string
   }

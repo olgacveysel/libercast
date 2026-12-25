@@ -104,6 +104,22 @@ async function main(): Promise<void> {
   check(`channels survive ${fragments.length} fragment boundaries`, fragChannels.length === 2, fragChannels)
   check('programmes survive too', fragProgrammes.length === 1, fragProgrammes.length)
 
+  console.log('\nFeeds that are broken')
+  const read = async (doc: string, size = 65_536): Promise<string[]> => {
+    const titles: string[] = []
+    const chunks: string[] = []
+    for (let i = 0; i < doc.length; i += size) chunks.push(doc.slice(i, i + size))
+    await scanXmltv(source(chunks), { onBatch: (batch) => titles.push(...batch.map((p) => p.title)) })
+    return titles
+  }
+  const show = (title: string): string =>
+    `<programme start="20260906120000" stop="20260906130000" channel="a"><title>${title}</title></programme>`
+  const survived = await read(show('One') + show('T&#99999999;wo') + show('Thr&#xD800;ee') + show('Four'))
+  check('a number that is no character costs only itself', survived.join() === 'One,Two,Three,Four', survived)
+  const began = Date.now()
+  const afterwards = await read('<programme start="1" channel="a">' + 'x'.repeat(20_000_000) + show('After'))
+  check(`an element that never ends is given up on (${Date.now() - began} ms)`, afterwards.join() === 'After' && Date.now() - began < 5000, afterwards.length)
+
   console.log('\nEnd to end against the database')
   getDb()
   const playlist = createPlaylist({ name: 'Provider', kind: 'xtream', url: 'http://x', username: 'u' })

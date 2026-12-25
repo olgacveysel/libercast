@@ -17,6 +17,8 @@ export interface FetchOptions {
   headers?: Record<string, string>
   /** Defaults to GET. */
   method?: 'GET' | 'POST'
+  /** Largest reply to read. Only the tests need another one. */
+  maxBytes?: number
   /** Sent as the request body; the caller sets its Content-Type. */
   body?: string
 }
@@ -165,9 +167,33 @@ export async function* withIdleDeadline<T>(
   }
 }
 
+/**
+ * The largest reply read into memory. The biggest playlists are around 80 MB;
+ * without a limit, a server that never stops sending ends in the application
+ * running out of memory rather than in an error.
+ */
+const MAX_REPLY_BYTES = 256 * 1024 * 1024
+
+async function readText(response: Response, limit = MAX_REPLY_BYTES): Promise<string> {
+  const tooLarge = (): Error => new Error(`The reply is larger than ${Math.round(limit / 1048576)} MB and was not read`)
+  if (Number(response.headers.get('content-length')) > limit) throw tooLarge()
+  if (!response.body) return ''
+
+  const decoder = new TextDecoder()
+  const parts: string[] = []
+  let size = 0
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > limit) throw tooLarge()
+    parts.push(decoder.decode(chunk, { stream: true }))
+  }
+  parts.push(decoder.decode())
+  return parts.join('')
+}
+
 export async function requestJson<T>(url: string, options: FetchOptions = {}): Promise<T> {
   const response = await request(url, options)
-  const text = await withBodyDeadline(url, options.timeoutMs ?? 30_000, response.text())
+  const text = await withBodyDeadline(url, options.timeoutMs ?? 30_000, readText(response, options.maxBytes))
   try {
     return JSON.parse(text) as T
   } catch {
@@ -178,7 +204,7 @@ export async function requestJson<T>(url: string, options: FetchOptions = {}): P
 
 export async function requestText(url: string, options: FetchOptions = {}): Promise<string> {
   const response = await request(url, options)
-  return withBodyDeadline(url, options.timeoutMs ?? 30_000, response.text())
+  return withBodyDeadline(url, options.timeoutMs ?? 30_000, readText(response, options.maxBytes))
 }
 
 export async function downloadTo(url: string, destination: string, options: FetchOptions = {}): Promise<void> {
@@ -195,52 +221,63 @@ export async function downloadTo(url: string, destination: string, options: Fetc
   )
 }
 
-/** Strips credentials so URLs are safe to put in logs and error messages. */
-export function redact(url: string): string {
-  // Global, not first-match: a log line can carry more than one URL — a
-  // redirect chain, or an error naming both the URL it tried and the one it
-  // fell back to — and these lines are written to a file that gets attached to
-  // bug reports.
+/** Path words that say what an address is for, and nothing about whose it is. */
+const PATH_WORDS = new Set(
+  ('live movie series timeshift streaming play playlist hls stream streams vod tv iptv c portal server stalker_portal ' +
+    'ministra api v1 v2 v3 epg guide xmltv get load repos releases search infos subtitles download login user').split(' ')
+)
+
+/** Parameters worth reading in a log. Every other value is hidden. */
+const QUERY_WORDS = new Set(
+  ('type output action stream stream_id series series_id vod_id category category_id id p per_page page limit season ' +
+    'episode genre sortby start end duration extension fav hd language languages jshttprequest cmd_type').split(' ')
+)
+
+/** Services of ours, whose addresses identify nobody. */
+const PUBLIC_HOSTS = /(?:^|\.)(?:github\.com|themoviedb\.org|opensubtitles\.com)$/i
+
+function maskAddress(scheme: string, rest: string): string {
+  const [, authority = '', path = '', query = ''] = /^([^/?#]*)([^?#]*)(.*)$/.exec(rest) ?? []
+  const host = authority.replace(/^.*@/, '***:***@')
+  if (PUBLIC_HOSTS.test(host.replace(/:\d+$/, ''))) return `${scheme}${host}${path}${maskQuery(query)}`
+
+  const segments = path.split('/')
+  const masked = segments.map((segment, i) => {
+    if (segment === '' || PATH_WORDS.has(segment.toLowerCase())) return segment
+    // The end of the path is the stream or the file, which is what the line is
+    // about: a number, or something with an ending.
+    const last = i === segments.length - 1
+    if (last && /^(?:\d+|[^.]+\.[a-z0-9]{2,5}|[^.]+\.xml\.gz)[.,:;)]*$/i.test(segment)) return segment
+    return '***'
+  })
+  return `${scheme}${host}${masked.join('/')}${maskQuery(query)}`
+}
+
+function maskQuery(query: string): string {
+  return query.replace(/([?&#])([^=&#]+)=([^&#]*)/g, (whole, mark: string, name: string) =>
+    QUERY_WORDS.has(name.toLowerCase()) ? whole : `${mark}${name}=***`
+  )
+}
+
+/**
+ * Makes text safe to put in a log or an error message.
+ *
+ * The log is what people attach to a bug report, so an address keeps its host
+ * and its last part, and everything between that is not a known word goes.
+ * It used to be the other way round, a list of shapes known to hold a login,
+ * and `http://host/user/password/123` — the shape most M3U lists use — was
+ * not on it.
+ */
+export function redact(text: string): string {
   return (
-    url
-      .replace(/(username=)[^&\s]*/gi, '$1***')
-      .replace(/(password=)[^&\s]*/gi, '$1***')
-      .replace(/\/\/[^/@\s]+:[^/@\s]+@/g, '//***:***@')
-      // Xtream Codes puts the credentials in the path, not the query — a live
-      // URL is /live/<username>/<password>/<id>.ts — so this is the shape that
-      // actually turns up in this application's logs, and the query-string
-      // rules above do nothing about it.
-      .replace(/\/(live|movie|series)\/[^/\s]+\/[^/\s]+\//gi, '/$1/***/***/')
-      // The same panels also serve the playlist and the guide as
-      // /get.php?username=…, and timeshift as /timeshift/<user>/<pass>/…
-      .replace(/\/timeshift\/[^/\s]+\/[^/\s]+\//gi, '/timeshift/***/***/')
-      // On a Stalker portal the MAC address *is* the credential: it is the
-      // whole of the authentication, it is what the provider sells, and it
-      // arrives in a cookie, in a query string and in the play URL the portal
-      // hands back. Anyone holding it holds the subscription.
-      //
-      // Matched as a bare address anywhere in the line rather than only after
-      // `mac=`, because it also turns up in the cookie header and in error
-      // text quoting a request. The separator may be a colon, a dash or the
-      // URL-encoded `%3A` the portal's own cookie uses.
+    text
+      .replace(/([a-z][a-z0-9+.-]*:\/\/)([^\s"'<>|\\]+)/gi, (_, scheme: string, rest: string) => maskAddress(scheme, rest))
+      // The same without a scheme, as in a cookie or a quoted request line.
+      .replace(/\b((?:user(?:name)?|pass(?:word)?|pwd|play_token|token|access_token|auth|auth_token|session|sig|signature|key)=)(?!\*\*\*)[^&\s"']+/gi, '$1***')
+      .replace(/\/(live|movie|series|timeshift)\/[^/\s]+\/[^/\s]+\//gi, '/$1/***/***/')
+      // On a Stalker portal the MAC address *is* the credential: anyone holding
+      // it holds the subscription. Matched anywhere in the line, with whichever
+      // separator, because it also turns up in cookies and in quoted requests.
       .replace(/\b(?:[0-9a-f]{2}(?::|-|%3a)){5}[0-9a-f]{2}\b/gi, '**:**:**:**:**:**')
-      /*
-       * Play tokens and their relatives.
-       *
-       * A portal's `create_link` hands back a URL carrying a `play_token`,
-       * and that URL is logged on every open — ninety times in one real
-       * session's log. The token is short-lived and often single-use, so it
-       * is not a password; but the release notes tell users the log is safe
-       * to attach to an issue, and a log containing live tokens is not quite
-       * what that promises.
-       *
-       * Named parameters rather than anything that looks random: an id, a
-       * channel number or a timestamp can look random too, and redacting
-       * those would take away exactly what a log is read for.
-       */
-      .replace(
-        /\b(play_token|token|access_token|auth|auth_token|session|sig|signature|key)=[^&\s"']*/gi,
-        '$1=***'
-      )
   )
 }

@@ -10,7 +10,7 @@ const fs = require('node:fs')
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'libercast-test-'))
 
 module.exports = {
-  app: { getPath: () => dir, getVersion: () => '0.0.0-test', getName: () => 'LiberCast' },
+  app: { getPath: () => dir, getVersion: () => '0.0.0-test', getName: () => 'LiberCast', isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false },
   powerSaveBlocker: { start: () => 1, stop: () => undefined },
   ipcMain: { handle: () => {} },

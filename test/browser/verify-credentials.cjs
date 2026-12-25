@@ -52,7 +52,7 @@ async function main() {
     width: 1280,
     height: 900,
     show: true,
-    webPreferences: { preload: join(__dirname, 'credentials-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'credentials-preload.cjs'), sandbox: true }
   })
 
   console.log('\nWindows')

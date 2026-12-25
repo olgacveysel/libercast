@@ -184,7 +184,7 @@ async function main(): Promise<void> {
     width: 1600,
     height: 1000,
     show: true,
-    webPreferences: { preload: join(root, 'out', 'preload', 'index.js'), sandbox: false }
+    webPreferences: { preload: join(root, 'out', 'preload', 'index.js'), sandbox: true }
   })
   await window.loadFile(join(root, 'out', 'renderer', 'index.html'))
   await settle(2500)

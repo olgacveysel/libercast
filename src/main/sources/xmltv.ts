@@ -74,11 +74,16 @@ const ENTITIES: Record<string, string> = {
   '&apos;': "'"
 }
 
+/** A number that is no character is dropped. Asking for it throws, and one such title used to end the whole refresh. */
+function character(code: number): string {
+  return code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '' : String.fromCodePoint(code)
+}
+
 export function decodeEntities(value: string): string {
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code: string) => character(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => character(Number.parseInt(code, 16)))
     .replace(/&(amp|lt|gt|quot|apos);/g, (entity) => ENTITIES[entity] ?? entity)
 }
 
@@ -166,6 +171,9 @@ export interface XmltvOptions extends FetchOptions {
 
 const BATCH_SIZE = 2000
 
+/** Longer than any real programme, description and all. */
+const MAX_ELEMENT = 256 * 1024
+
 /** Feeds a text stream through the scanner. Exposed for tests. */
 export async function scanXmltv(
   stream: AsyncIterable<string>,
@@ -188,19 +196,26 @@ export async function scanXmltv(
   for await (const chunk of stream) {
     carry += chunk
 
+    // Read from `at` onwards; what lies before it is done with. Cutting the
+    // text after every element, and searching all of it for both tags each
+    // time, made the work grow with the square of the chunk.
+    let at = 0
+    let channelAt = options.onChannel ? carry.indexOf(CHANNEL_OPEN) : -1
+    let programmeAt = carry.indexOf(PROGRAMME_OPEN)
+
     // Channel declarations and programmes are interleaved in one pass. Taking
     // whichever element opens first keeps the buffer from being trimmed while
     // the other kind is still half-received — which is what silently dropped
     // every channel when the feed arrived in small chunks.
     for (;;) {
-      const channelAt = options.onChannel ? carry.indexOf(CHANNEL_OPEN) : -1
-      const programmeAt = carry.indexOf(PROGRAMME_OPEN)
+      if (channelAt !== -1 && channelAt < at) channelAt = carry.indexOf(CHANNEL_OPEN, at)
+      if (programmeAt !== -1 && programmeAt < at) programmeAt = carry.indexOf(PROGRAMME_OPEN, at)
 
       if (channelAt === -1 && programmeAt === -1) {
         // Nothing pending: keep only enough tail to catch a tag split across
         // this boundary and the next chunk.
         const tail = Math.max(PROGRAMME_OPEN.length, CHANNEL_OPEN.length) + 2
-        carry = carry.slice(Math.max(0, carry.length - tail))
+        carry = carry.slice(Math.max(at, carry.length - tail))
         break
       }
 
@@ -213,13 +228,20 @@ export async function scanXmltv(
 
       const closeAt = carry.indexOf(closeTag, openAt)
       if (closeAt === -1) {
+        // One that never ends would otherwise be held, and searched again, for
+        // as long as the feed goes on.
+        if (carry.length - openAt > MAX_ELEMENT) {
+          at = openAt + openTag.length
+          continue
+        }
         // The element has started but not finished; wait for more input.
         carry = carry.slice(openAt)
         break
       }
 
       const block = carry.slice(openAt + openTag.length, closeAt)
-      carry = carry.slice(closeAt + closeTag.length)
+      at = closeAt + closeTag.length
+      if (block.length > MAX_ELEMENT) continue
 
       if (channelFirst) {
         const channel = parseChannelBlock(block)

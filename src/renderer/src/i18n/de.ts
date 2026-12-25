@@ -393,7 +393,7 @@ export const de: Record<TranslationKey, string> = {
   'settings.playback': 'Wiedergabe',
   'settings.hwAccel': 'Hardwarebeschleunigung',
   'settings.hwAccelBody':
-    'Dekodiert Video über die GPU. Nur abschalten, wenn das Bild reißt oder abstürzt.',
+    'Nutzt die Grafikkarte zum Dekodieren und zum Umwandeln von Sendern, die sich sonst nicht abspielen lassen. Nur ausschalten, wenn das Bild zerreißt oder die Wiedergabe abstürzt.',
   'settings.tvNav': 'Mit Fernbedienung navigieren',
   'settings.tvNavBody': 'Für LiberCast am Fernseher. Die Pfeiltasten wechseln zwischen den Elementen auf dem Bildschirm, statt zu scrollen, und das Ausgewählte ist deutlich markiert. Der Player gibt die Pfeiltasten ab und nutzt stattdessen die Lautstärke- und Wiedergabetasten der Fernbedienung. Wird nach einem Neustart wirksam.',
   'settings.streamInfo': 'Streaminfos anzeigen',
@@ -420,6 +420,9 @@ export const de: Record<TranslationKey, string> = {
   'settings.concurrentDownloads': 'Gleichzeitige Downloads',
   'settings.concurrentDownloadsBody':
     'Jeder Download belegt eine Verbindung zu deinem Anbieter. Die meisten Konten erlauben sehr wenige, mehr als einer kann die Wiedergabe lahmlegen.',
+  'settings.addressBody': 'Ändere sie, wenn dein Anbieter dir eine neue gibt. Favoriten und Verlauf bleiben.',
+  'settings.addressBodyList': 'Ändere sie, wenn dein Anbieter dir eine neue gibt, und synchronisiere dann. Ändern sich auch die Adressen der Sender, gehen die Favoriten aus dieser Liste verloren.',
+  'settings.passwordUnchanged': 'Leer lassen, um es zu behalten',
   'settings.xmltvUrl': 'XMLTV-URL',
   'settings.xmltvUrlHint': 'Leer lassen für das Programm des Anbieters',
   'settings.xmltvBody': 'Reines XML oder gzip. Überschreibt das Anbieterprogramm, wenn gesetzt.',
@@ -727,7 +730,7 @@ export const de: Record<TranslationKey, string> = {
   /* Backup and restore */
   'backup.includePasswords': 'Anbieter-Passwörter einschließen',
   'backup.includePasswordsBody':
-    'Standardmäßig aus. Eingeschaltet verlangt es eine Passphrase, und die gesamte Sicherung wird damit verschlüsselt.',
+    'Standardmäßig aus. Ohne diese Option fehlen auch Adressen, die Zugangsdaten enthalten, und die MAC-Adressen von Portalen. Mit ihr ist eine Passphrase nötig, und das ganze Backup wird damit verschlüsselt.',
   'backup.create': 'Sicherung erstellen',
   'backup.createBody':
     'Quellen, Favoriten, Verlauf und Abspielpositionen sowie deine Einstellungen.',
@@ -755,7 +758,7 @@ export const de: Record<TranslationKey, string> = {
     '{playlists} Quelle, {favorites} Favoriten, {progress} Abspielpositionen wiederhergestellt.',
   'backup.restoredMany':
     '{playlists} Quellen, {favorites} Favoriten, {progress} Abspielpositionen wiederhergestellt.',
-  'backup.reenterPassword': 'Passwort erneut eingeben für:',
+  'backup.reenterPassword': 'Gib Adresse oder Zugangsdaten unter Einstellungen, Quellen neu ein:',
   'backup.syncToReattach':
     'Synchronisiere jede Quelle, damit sich anhängt, was noch nicht gepasst hat.',
 

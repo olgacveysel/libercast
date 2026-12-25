@@ -62,8 +62,16 @@ export function checkPathSetting(label: string, value: unknown): string | null {
 /** The settings whose values are handed to the filesystem or to `spawn`. */
 export const PATH_SETTINGS = ['ffmpegPath', 'recordingsPath', 'downloadsPath'] as const
 
+/**
+ * The interface may clear these, never set them.
+ *
+ * A folder is chosen in a dialog that the main process opens, so a page that
+ * has been taken over cannot point the application at a program of its own.
+ */
 export function checkPathSettings(patch: Record<string, unknown>): void {
   for (const key of PATH_SETTINGS) {
-    if (key in patch) checkPathSetting(key, patch[key])
+    if (patch[key] !== undefined && patch[key] !== null) {
+      throw new Error(`${key} can only be chosen in the folder dialog.`)
+    }
   }
 }

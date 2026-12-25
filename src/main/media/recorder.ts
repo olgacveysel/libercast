@@ -9,7 +9,7 @@ import { getSettings } from '@main/db/repo/settings'
 import * as repo from '@main/db/repo/recordings'
 import { resolveProviderStream } from './resolve'
 import { createLogger, errorMessage } from '@main/util/logger'
-import { buildRecordArgs, recordingContainer, redactArgs, type StreamCodecs } from './args'
+import { buildRecordArgs, learnFromRefusal, recordingContainer, redactArgs, type StreamCodecs } from './args'
 import { binaries, ffmpegPath } from './binaries'
 import { knownProbe, probeStream } from './probe'
 import { connections, contentionWarning } from './connections'
@@ -311,20 +311,23 @@ class Recorder {
     const filePath = join(directory, `${safeName(recording)}.${container}`)
 
     const durationSecs = Math.max(30, Math.round((recording.endsAt - Date.now()) / 1000))
-    const args = buildRecordArgs(provider.url, filePath, codecs, {
-      userAgent: provider.userAgent,
-      referrer: provider.referrer,
-      durationSecs,
-      container
-    })
+    const start = (): ChildProcess => {
+      const args = buildRecordArgs(provider.url, filePath, codecs, {
+        userAgent: provider.userAgent,
+        referrer: provider.referrer,
+        durationSecs,
+        container
+      })
 
-    log.info(`recording ${recording.id} to ${filePath}`, redactArgs(args).slice(-6).join(' '))
+      log.info(`recording ${recording.id} to ${filePath}`, redactArgs(args).slice(-6).join(' '))
 
-    // stdin is a pipe so that `q` can be written to it; see `requestStop`.
-    const child = spawn(ffmpegPath(), args, { stdio: ['pipe', 'ignore', 'pipe'] })
-    // ffmpeg exiting while the pipe is open raises EPIPE here, which is not an
-    // error worth having: the process going away is the thing being waited for.
-    child.stdin?.on('error', () => undefined)
+      // stdin is a pipe so that `q` can be written to it; see `requestStop`.
+      const child = spawn(ffmpegPath(), args, { stdio: ['pipe', 'ignore', 'pipe'] })
+      // ffmpeg exiting while the pipe is open raises EPIPE here, which is not an
+      // error worth having: the process going away is the thing being waited for.
+      child.stdin?.on('error', () => undefined)
+      return child
+    }
 
     let settle: () => void = () => undefined
     const done = new Promise<void>((resolve) => {
@@ -333,7 +336,7 @@ class Recorder {
 
     const job: ActiveJob = {
       recordingId: recording.id,
-      child,
+      child: start(),
       filePath,
       stopping: false,
       done,
@@ -354,29 +357,42 @@ class Recorder {
       })
     )
 
-    let stderr = ''
-    child.stderr?.on('data', (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString()).slice(-2000)
-    })
+    const follow = (child: ChildProcess): void => {
+      let stderr = ''
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr = (stderr + chunk.toString()).slice(-2000)
+      })
 
-    child.on('exit', (code, signal) => {
-      job.release()
-      this.jobs.delete(recording.id)
-      void this.finalize(recording.id, filePath, code, signal, job.stopping, stderr).finally(settle)
-    })
+      child.on('exit', (code, signal) => {
+        // Refused before it began, for a reason that is known now. Playback
+        // gets this from the player's own retry; a recording has nobody to ask
+        // again, and would have missed the programme.
+        if (code !== 0 && !job.stopping && learnFromRefusal(provider.url, stderr)) {
+          log.info(`recording ${recording.id}: learned what kind of address this is; starting again`)
+          job.child = start()
+          follow(job.child)
+          return
+        }
 
-    child.on('error', (error) => {
-      job.release()
-      this.jobs.delete(recording.id)
-      this.emit(
-        repo.updateRecording(recording.id, {
-          status: 'failed',
-          error: errorMessage(error),
-          finishedAt: Date.now()
-        })
-      )
-      settle()
-    })
+        job.release()
+        this.jobs.delete(recording.id)
+        void this.finalize(recording.id, filePath, code, signal, job.stopping, stderr).finally(settle)
+      })
+
+      child.on('error', (error) => {
+        job.release()
+        this.jobs.delete(recording.id)
+        this.emit(
+          repo.updateRecording(recording.id, {
+            status: 'failed',
+            error: errorMessage(error),
+            finishedAt: Date.now()
+          })
+        )
+        settle()
+      })
+    }
+    follow(job.child)
 
     this.ensureSizePolling()
   }

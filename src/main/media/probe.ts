@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import type { MediaTrack, MediaTracks, VideoInfo } from '@shared/types'
 import type { StreamCodecs, InputOptions } from './args'
 import { binaries } from './binaries'
-import { buildProbeArgs, looksLikeBadOption, rejectOption } from './args'
+import { buildProbeArgs, learnFromRefusal, looksLikeBadOption, rejectOption } from './args'
 import { languageName, normalizeLanguage } from './languages'
 import { createHash } from 'node:crypto'
 import { readProbe, writeProbe } from '@main/db/repo/probeCache'
@@ -163,7 +163,7 @@ export async function probeStream(url: string, options: InputOptions = {}): Prom
     const stored = readStored(key)
     if (stored) {
       cache.set(key, { result: stored, at: Date.now() })
-      log.debug(`reusing the stored identification of ${key}`)
+      log.debug(`reusing the stored identification of ${url}`)
       return stored
     }
   }
@@ -177,7 +177,12 @@ export async function probeStream(url: string, options: InputOptions = {}): Prom
   // ffprobe call would fail the same way, so the offending option is dropped
   // for the rest of the session and this one call is retried immediately.
   // Retried a few times because a build may dislike more than one of them.
-  for (let i = 0; i < 4 && !result.ok && looksLikeBadOption(result.error ?? ''); i++) {
+  for (let i = 0; i < 4 && !result.ok; i++) {
+    if (learnFromRefusal(url, result.error ?? '')) {
+      result = await runProbe(ffprobe, url, options)
+      continue
+    }
+    if (!looksLikeBadOption(result.error ?? '')) break
     const dropped = rejectOption(result.error ?? '')
     if (!dropped) break
     log.warn(`this ffmpeg build does not support -${dropped}; continuing without it`)
@@ -199,8 +204,6 @@ export async function probeStream(url: string, options: InputOptions = {}): Prom
 }
 
 function runProbe(ffprobe: string, url: string, options: InputOptions): Promise<ProbeResult> {
-  const key = keyOf(url)
-
   return new Promise<ProbeResult>((resolve) => {
     execFile(
       ffprobe,
@@ -209,7 +212,7 @@ function runProbe(ffprobe: string, url: string, options: InputOptions): Promise<
       (error, stdout, stderr) => {
         if (error) {
           const detail = (stderr || errorMessage(error)).trim().split('\n').slice(-2).join(' | ')
-          log.warn(`probe failed for ${key}`, detail)
+          log.warn(`probe failed for ${url}`, detail)
           resolve(failed(detail || 'ffprobe could not open the stream'))
           return
         }

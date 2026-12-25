@@ -101,7 +101,7 @@ async function main() {
     width: 1400,
     height: 900,
     show: true,
-    webPreferences: { preload: join(__dirname, '..', '..', 'out', 'preload', 'index.js'), sandbox: false }
+    webPreferences: { preload: join(__dirname, '..', '..', 'out', 'preload', 'index.js'), sandbox: true }
   })
 
   // What the element says is the evidence that this stream really is one the

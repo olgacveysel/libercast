@@ -25,8 +25,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import ffprobeStatic from 'ffprobe-static'
-import { ffmpegPath } from './browser/ffmpeg.cjs'
+import { ffmpegPath, ffprobePath } from './browser/ffmpeg.cjs'
 import { bannerToProbeOutput, readInputBanner } from '@main/media/banner'
 import { knownProbe, parseProbeOutput, rememberProbe } from '@main/media/probe'
 import { planForSelection } from '@main/media/streamServer'
@@ -76,7 +75,7 @@ if (made.status === 0) {
   check('ffmpeg describes what it opened', fromBanner !== null, played.stderr?.slice(0, 400))
 
   /* And what a real probe says about the same file. */
-  const ffprobe = ffprobeStatic.path
+  const ffprobe = ffprobePath()
   const probed = spawnSync(
     ffprobe,
     ['-v', 'quiet', '-print_format', 'json', '-show_streams', '-show_format', clip],

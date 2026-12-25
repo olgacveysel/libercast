@@ -44,7 +44,7 @@ async function main() {
     width: 1280,
     height: 820,
     show: true,
-    webPreferences: { preload: join(__dirname, 'updates-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'updates-preload.cjs'), sandbox: true }
   })
 
   // A fresh install: nobody has been asked yet.

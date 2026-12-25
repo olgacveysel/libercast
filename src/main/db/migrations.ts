@@ -666,6 +666,15 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_epg_by_source
         ON epg_programs(playlist_id, epg_channel_id, starts_at, ends_at);
     `
+  },
+  {
+    version: 21,
+    name: 'episode-address',
+    up: `
+      -- An M3U episode has an address of its own and nothing to rebuild it
+      -- from. Empty for every other kind of source.
+      ALTER TABLE series_episodes ADD COLUMN stream_url TEXT;
+    `
   }
 ]
 

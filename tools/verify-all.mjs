@@ -34,9 +34,7 @@ const BUNDLES = [
       '--alias:@main=./src/main',
       '--alias:@shared=./src/shared',
       '--external:electron',
-      '--external:better-sqlite3',
-      '--external:ffmpeg-static',
-      '--external:ffprobe-static'
+      '--external:better-sqlite3'
     ]
   },
   {
@@ -46,9 +44,7 @@ const BUNDLES = [
       '--alias:@main=./src/main',
       '--alias:@shared=./src/shared',
       '--external:electron',
-      '--external:better-sqlite3',
-      '--external:ffmpeg-static',
-      '--external:ffprobe-static'
+      '--external:better-sqlite3'
     ]
   },
   {
@@ -63,9 +59,7 @@ const BUNDLES = [
       '--alias:@main=./src/main',
       '--alias:@shared=./src/shared',
       '--alias:electron=./test/electron-stub.cjs',
-      '--external:better-sqlite3',
-      '--external:ffmpeg-static',
-      '--external:ffprobe-static'
+      '--external:better-sqlite3'
     ]
   },
   {
@@ -120,8 +114,12 @@ const HARNESSES = [
   'verify-folders'
 ]
 
-function run(command, args, options = {}) {
+function run(command, args, { allowTimeout = false, ...options } = {}) {
   const result = spawnSync(command, args, { stdio: 'inherit', shell: false, ...options })
+  if (result.error?.code === 'ETIMEDOUT' && allowTimeout) {
+    console.log('  FAIL  it did not finish in time')
+    return 1
+  }
   if (result.error) throw result.error
   return result.status ?? 1
 }
@@ -208,7 +206,8 @@ function main() {
     console.log(`\n──────── ${name} ────────`)
     const electron = ['npx', 'electron', ...flags, script]
     const argv = wrapper ? [wrapper, '-a', ...electron] : electron
-    const status = run(argv[0], argv.slice(1))
+    // The slowest takes well under a minute. One that hangs should be named, not waited for.
+    const status = run(argv[0], argv.slice(1), { timeout: 180_000, allowTimeout: true })
     if (status !== 0) failed.push(name)
   }
 

@@ -1,5 +1,5 @@
 import type { Playlist, PlaylistDraft, SyncProgress, SyncResult, XtreamAccountInfo } from '@shared/types'
-import { importCatalog } from '@main/db/repo/import'
+import { importSteps } from '@main/db/repo/import'
 import { getPlaylist, markSynced, setConnectionLimit, setServerTimezone } from '@main/db/repo/playlists'
 import { pruneHealth } from '@main/db/repo/health'
 import { pruneProbes } from '@main/db/repo/probeCache'
@@ -7,8 +7,11 @@ import { optimizeDb } from '@main/db'
 import { getPassword } from '@main/secure/credentials'
 import { createLogger, errorMessage } from '@main/util/logger'
 import type { FetchOptions } from '@main/util/http'
+import { runInSteps } from '@main/util/steps'
 import { matchGuides } from './guideMatching'
 import { loadM3u } from './m3u'
+import { playlistSteps } from './m3uImport'
+import { sortByKind } from './m3uKinds'
 import { XtreamClient } from './xtream'
 import { StalkerClient, isMacAddress, normalizeMac } from './stalker'
 
@@ -169,10 +172,12 @@ export async function syncPlaylist(playlistId: number, onProgress: ProgressSink)
         { ...fetchOptions(playlist), timeoutMs: 180_000 }
       )
 
-      emit('saving', `Saving ${catalog.channels.length} channels…`, 0.9)
-      const counts = importCatalog(playlistId, 'live', catalog.categories, catalog.channels)
+      emit('saving', `Saving ${catalog.channels.length} entries…`, 0.9)
+      const counts = await runInSteps(playlistSteps(playlistId, sortByKind(catalog)))
       result.categories = counts.categories
-      result.liveChannels = counts.channels
+      result.liveChannels = counts.live.channels
+      result.movies = counts.movies
+      result.series = counts.series
       result.removed = counts.removed
     } else if (playlist.kind === 'xtream') {
       emit('connecting', 'Authenticating…', 0.05)
@@ -196,18 +201,18 @@ export async function syncPlaylist(playlistId: number, onProgress: ProgressSink)
       const series = await safely(() => client.seriesCatalog())
 
       emit('saving', 'Saving catalog…', 0.85)
-      const liveCounts = importCatalog(playlistId, 'live', live.categories, live.channels)
+      const liveCounts = await runInSteps(importSteps(playlistId, 'live', live.categories, live.channels))
       result.liveChannels = liveCounts.channels
       result.removed += liveCounts.removed
       result.categories += liveCounts.categories
 
       if (movies) {
-        const counts = importCatalog(playlistId, 'movie', movies.categories, movies.channels)
+        const counts = await runInSteps(importSteps(playlistId, 'movie', movies.categories, movies.channels))
         result.movies = counts.channels
         result.categories += counts.categories
       }
       if (series) {
-        const counts = importCatalog(playlistId, 'series', series.categories, series.channels)
+        const counts = await runInSteps(importSteps(playlistId, 'series', series.categories, series.channels))
         result.series = counts.channels
         result.categories += counts.categories
       }
@@ -248,18 +253,18 @@ export async function syncPlaylist(playlistId: number, onProgress: ProgressSink)
       const series = await safely(() => client.seriesCatalog())
 
       emit('saving', `Saving ${catalog.channels.length} channels…`, 0.9)
-      const counts = importCatalog(playlistId, 'live', catalog.categories, catalog.channels)
+      const counts = await runInSteps(importSteps(playlistId, 'live', catalog.categories, catalog.channels))
       result.categories = counts.categories
       result.liveChannels = counts.channels
       result.removed = counts.removed
 
       if (movies && movies.channels.length > 0) {
-        const vodCounts = importCatalog(playlistId, 'movie', movies.categories, movies.channels)
+        const vodCounts = await runInSteps(importSteps(playlistId, 'movie', movies.categories, movies.channels))
         result.movies = vodCounts.channels
         result.categories += vodCounts.categories
       }
       if (series && series.channels.length > 0) {
-        const seriesCounts = importCatalog(playlistId, 'series', series.categories, series.channels)
+        const seriesCounts = await runInSteps(importSteps(playlistId, 'series', series.categories, series.channels))
         result.series = seriesCounts.channels
         result.categories += seriesCounts.categories
       }

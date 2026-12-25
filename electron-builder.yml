@@ -62,6 +62,8 @@ files:
   - '!tools/**/*'
   - '!.github'
   - '!.github/**/*'
+  - '!vendor'
+  - '!vendor/**/*'
   - '!release'
   - '!release/**/*'
   - '!Claude outputs'
@@ -77,7 +79,6 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}'
   - '!*.tsbuildinfo'
   - '!package-lock.json'
-  - '!node_modules/ffprobe-static/tests/**'
   - '!node_modules/better-sqlite3/deps/**'
   - '!node_modules/better-sqlite3/src/**'
   - '!node_modules/better-sqlite3/binding.gyp'
@@ -97,10 +98,7 @@ afterPack: tools/after-pack.cjs
 npmRebuild: false
 
 asarUnpack:
-  # ffmpeg and ffprobe are real executables and cannot be run from inside asar.
   - resources/**
-  - node_modules/ffmpeg-static/**
-  - node_modules/ffprobe-static/**
   # A .node addon cannot be loaded from inside the archive — the dynamic
   # linker needs a real file. electron-builder usually spots these on its own;
   # it is stated here because "usually" is how the ffprobe exclusions went
@@ -119,31 +117,12 @@ extraFiles:
   # page, so there it ships as a file people can actually find.
   - from: resources/eula.txt
     to: NOTICE.txt
-  # The GPL text is committed rather than copied out of node_modules. The
-  # licence itself never varies, and ffmpeg-static names its copy after the
-  # binary — ffmpeg.LICENSE on Linux but ffmpeg.exe.LICENSE on Windows — so a
-  # fixed path here builds on one platform and fails on the other.
-  #
   # The committed file is named for the component it covers. LiberCast's own
   # code is MIT; a bare GPL-3.0.txt sitting in the repository invites the
-  # reasonable but wrong conclusion that the project is GPL.
-  #
-  # The source keeps the licence's own name and the destination says what it
-  # covers. Naming the source `ffmpeg-GPL-3.0.txt` was the intent, but the file
-  # was never renamed, so this entry quietly copied nothing for several
-  # releases — harmless only because the pattern-matched entry below shipped
-  # ffmpeg's own copy of the same text anyway.
+  # reasonable but wrong conclusion that the project is GPL. What exactly was
+  # built, and from which source, is in resources/ffmpeg/BUILD.txt.
   - from: resources/licenses/GPL-3.0.txt
     to: licenses/ffmpeg-GPL-3.0.txt
-  # The build manifest does vary: it names the exact ffmpeg version and the
-  # libraries compiled into it, which is the part that has to describe the
-  # binary actually being shipped. Matched by pattern for the same naming
-  # reason, and absent rather than fatal if the package did not fetch it.
-  - from: node_modules/ffmpeg-static
-    to: licenses
-    filter:
-      - 'ffmpeg*.README'
-      - 'ffmpeg*.LICENSE'
 win:
   # resources/icon.ico carries every size from 16px up; Windows picks the one it
   # needs, and a missing small size is what makes a taskbar icon look smeared.
@@ -167,6 +146,8 @@ win:
     - '!tools/**/*'
     - '!.github'
     - '!.github/**/*'
+    - '!vendor'
+    - '!vendor/**/*'
     - '!release'
     - '!release/**/*'
     - '!Claude outputs'
@@ -182,17 +163,11 @@ win:
     - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}'
     - '!*.tsbuildinfo'
     - '!package-lock.json'
-    - '!node_modules/ffprobe-static/tests/**'
     - '!node_modules/better-sqlite3/deps/**'
     - '!node_modules/better-sqlite3/src/**'
     - '!node_modules/better-sqlite3/binding.gyp'
 
-    # ffprobe-static ships a binary for every platform it supports — around
-    # 336 MB of them, of which a Windows x64 build needs 61 MB. Scoped to the
-    # Windows build so a build for anything else still gets its own ffprobe.
-    - '!node_modules/ffprobe-static/bin/{darwin,linux}/**'
-    - '!node_modules/ffprobe-static/bin/win32/ia32/**'
-    # Same reasoning for the database addon: eight platforms' prebuilds ship
+    # The database addon: eight platforms' prebuilds ship
     # in the package, of which one is ever loaded.
     #
     # Named one by one rather than excluding the directory and adding one
@@ -201,6 +176,11 @@ win:
     # that starts and then cannot open its database.
     - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*'
     - '!node_modules/better-sqlite3/prebuilds/win32-arm64.node'
+  # ffmpeg and ffprobe, put there by tools/fetch-ffmpeg.mjs. Beside the archive
+  # rather than in it, because a program cannot be run from inside one.
+  extraResources:
+    - from: vendor/ffmpeg/win32-x64
+      to: ffmpeg
   target:
     - target: nsis
       arch: [x64]
@@ -274,6 +254,8 @@ linux:
     - '!tools/**/*'
     - '!.github'
     - '!.github/**/*'
+    - '!vendor'
+    - '!vendor/**/*'
     - '!release'
     - '!release/**/*'
     - '!Claude outputs'
@@ -289,19 +271,17 @@ linux:
     - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}'
     - '!*.tsbuildinfo'
     - '!package-lock.json'
-    - '!node_modules/ffprobe-static/tests/**'
     - '!node_modules/better-sqlite3/deps/**'
     - '!node_modules/better-sqlite3/src/**'
     - '!node_modules/better-sqlite3/binding.gyp'
 
-    # Same reasoning as the Windows build: ffprobe-static ships a binary for
-    # every platform it supports and a Linux x64 build needs one of them.
-    - '!node_modules/ffprobe-static/bin/{darwin,win32}/**'
-    - '!node_modules/ffprobe-static/bin/linux/ia32/**'
     # glibc, not musl: these packages target ordinary desktop distributions.
     # Named one by one, for the reason given in the Windows block.
     - '!node_modules/better-sqlite3/prebuilds/{darwin,win32,linuxmusl}-*'
     - '!node_modules/better-sqlite3/prebuilds/linux-arm64.node'
+  extraResources:
+    - from: vendor/ffmpeg/linux-x64
+      to: ffmpeg
   target:
     - target: AppImage
       arch: [x64]
@@ -309,9 +289,8 @@ linux:
       arch: [x64]
   artifactName: ${productName}-${version}-${arch}.${ext}
 deb:
-  # What Electron itself needs on a desktop that might not have it, and ffmpeg:
-  # the bundled static build crashes on systems with a newer C library than its
-  # own, and the application then uses the system's. See media/binaries.ts.
+  # What Electron itself needs on a desktop that might not have it. ffmpeg is the
+  # spare: the bundled one is used unless it does not work on this system.
   depends:
     - ffmpeg
     - libgtk-3-0
@@ -323,8 +302,8 @@ deb:
     - libatspi2.0-0
     - libsecret-1-0
 # Squashfs inside an AppImage defaults to a light compression, which left the
-# Linux build 40 MB larger than the Windows one from the same two ffmpeg
-# binaries. Maximum costs build time, which is paid once, rather than download
+# Linux build 40 MB larger than the Windows one from the same ffmpeg
+# build. Maximum costs build time, which is paid once, rather than download
 # size, which is paid by everyone.
 compression: maximum
 

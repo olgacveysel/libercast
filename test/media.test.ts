@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { buildRecordArgs, buildStreamArgs, planRemux, recordingContainer, redactArgs } from '@main/media/args'
 import { looksUncopyable } from '@main/media/streamServer'
-import { binaries, resetBinaryCache, setFfmpegOverride, unpacked } from '@main/media/binaries'
+import { binaries, resetBinaryCache, setFfmpegOverride } from '@main/media/binaries'
 import { clearProbeCache, probeStream } from '@main/media/probe'
 import { StreamServer } from '@main/media/streamServer'
 
@@ -347,56 +347,6 @@ async function main(): Promise<void> {
   server.close(session.id)
   const closed = await fetch(session.url)
   check('a closed session is gone', closed.status === 410, closed.status)
-
-  console.log('\nFinding the bundled binaries in a packaged build')
-
-  // Electron teaches fs to see inside an asar archive, so both of these answer
-  // true to existsSync in a real packaged application. Only one of them can be
-  // executed without Electron copying 80 MB to a temp directory first, so the
-  // order these are checked in is the whole point.
-  //
-  // The fixture stands an ordinary directory named `app.asar` in for the real
-  // archive, which means Electron's asar shim has to be out of the way: given
-  // a path through a would-be archive it tries to open it as one, and on
-  // Windows a directory there fails with ENOTDIR before any of this is
-  // reached. `unpacked()` is path manipulation over existsSync, so switching
-  // the shim off tests exactly what it does, on every platform.
-  const hadAsar = process.noAsar
-  process.noAsar = true
-  const root = mkdtempSync(join(tmpdir(), 'libercast-asar-'))
-  const packed = join(root, 'resources', 'app.asar', 'node_modules', 'ffmpeg-static')
-  const loose = join(root, 'resources', 'app.asar.unpacked', 'node_modules', 'ffmpeg-static')
-  mkdirSync(packed, { recursive: true })
-  mkdirSync(loose, { recursive: true })
-  writeFileSync(join(packed, 'ffmpeg'), 'packed')
-  writeFileSync(join(loose, 'ffmpeg'), 'unpacked')
-
-  check(
-    'the unpacked copy wins over the one in the archive',
-    unpacked(join(packed, 'ffmpeg')) === join(loose, 'ffmpeg'),
-    unpacked(join(packed, 'ffmpeg'))
-  )
-
-  // Development: the path has no asar in it and is simply real.
-  const plain = join(root, 'node_modules', 'ffmpeg-static')
-  mkdirSync(plain, { recursive: true })
-  writeFileSync(join(plain, 'ffmpeg'), 'dev')
-  check(
-    'a development path is returned as it is',
-    unpacked(join(plain, 'ffmpeg')) === join(plain, 'ffmpeg')
-  )
-
-  // An asar path with nothing unpacked beside it: fall back rather than return
-  // a path that does not exist.
-  mkdirSync(join(root, 'other', 'app.asar'), { recursive: true })
-  const orphan = join(root, 'other', 'app.asar', 'ffprobe')
-  writeFileSync(orphan, 'packed only')
-  check('an archive path with no unpacked copy is still returned', unpacked(orphan) === orphan)
-
-  check('a missing binary is null', unpacked(join(root, 'nope', 'ffmpeg')) === null)
-  check('no path at all is null', unpacked(null) === null && unpacked(undefined) === null)
-
-  process.noAsar = hadAsar
 
   server.closeAll()
 }

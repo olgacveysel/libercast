@@ -1,6 +1,6 @@
 {
   "name": "libercast",
-  "version": "0.9.0-beta.11",
+  "version": "0.9.0-beta.12",
   "description": "LiberCast — a free, open-source IPTV player. Xtream Codes, M3U and XMLTV EPG.",
   "license": "MIT",
   "author": "Veysel Olgac",
@@ -12,7 +12,8 @@
   },
   "scripts": {
     "dev": "electron-vite dev",
-    "setup": "npm ci --ignore-scripts && node node_modules/electron/install.js && node node_modules/ffmpeg-static/install.js",
+    "setup": "npm ci --ignore-scripts && node node_modules/electron/install.js && node tools/fetch-ffmpeg.mjs",
+    "postinstall": "node tools/fetch-ffmpeg.mjs",
     "start": "electron-vite preview",
     "build": "npm run typecheck && electron-vite build",
     "check": "npm run lint && npm run typecheck && npm test",
@@ -25,7 +26,7 @@
     "pack:win:dir": "npm run build && npm run eula && electron-builder --win --dir --publish never",
     "verify:detached": "npm run build && node -e \"const{cpSync,mkdirSync,rmSync}=require('fs');const d='node_modules/.cache/verify-detached';rmSync(d,{recursive:true,force:true});mkdirSync(d+'/main',{recursive:true});cpSync('out/preload',d+'/preload',{recursive:true});cpSync('out/renderer',d+'/renderer',{recursive:true})\" && esbuild src/main/windows/detached.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-detached/main/detached.cjs --alias:@main/window=./test/browser/window-stub.cjs --alias:@main=./src/main --alias:@shared=./src/shared --external:electron --log-level=error && electron test/browser/verify-detached.cjs",
     "verify:multiview": "esbuild src/renderer/src/features/multiview/layout.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-multiview/layout.cjs --log-level=error && electron test/browser/verify-multiview.cjs",
-    "verify:player": "esbuild src/main/media/streamServer.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-player/streamServer.cjs --alias:@main=./src/main --alias:@shared=./src/shared --alias:electron=./test/electron-stub.cjs --external:better-sqlite3 --external:ffmpeg-static --external:ffprobe-static --log-level=error && esbuild src/renderer/src/features/player/subtitleStyle.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-player/subtitleStyle.cjs --alias:@shared=./src/shared --log-level=error && electron test/browser/verify-player.cjs",
+    "verify:player": "esbuild src/main/media/streamServer.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-player/streamServer.cjs --alias:@main=./src/main --alias:@shared=./src/shared --alias:electron=./test/electron-stub.cjs --external:better-sqlite3 --log-level=error && esbuild src/renderer/src/features/player/subtitleStyle.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-player/subtitleStyle.cjs --alias:@shared=./src/shared --log-level=error && electron test/browser/verify-player.cjs",
     "verify:stall": "esbuild src/renderer/src/features/player/stall.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/verify-stall/stall.cjs --log-level=error && electron test/browser/verify-stall.cjs",
     "verify:i18n": "npm run build && electron test/browser/verify-i18n.cjs",
     "verify:merged": "npm run build && electron test/browser/verify-merged.cjs",
@@ -47,23 +48,21 @@
   },
   "dependencies": {
     "@electron-toolkit/utils": "^3.0.0",
-    "better-sqlite3": "^13.0.3",
-    "ffmpeg-static": "^5.3.0",
-    "ffprobe-static": "^3.1.0"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^1.0.1",
     "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "^20.16.5",
+    "@types/node": "^24.19.5",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.1",
-    "electron": "^44.10.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^44.13.3",
     "electron-builder": "^26.18.0",
-    "electron-vite": "^2.3.0",
-    "esbuild": "^0.21.5",
+    "electron-vite": "^5.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
@@ -72,7 +71,7 @@
     "react-dom": "^18.3.1",
     "typescript": "^5.6.2",
     "typescript-eslint": "^8.72.2",
-    "vite": "^5.4.5",
+    "vite": "^7.3.8",
     "zustand": "^4.5.5"
   },
   "productName": "LiberCast"

@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
-import type { AppSettings, AutoRefreshReport, FailoverMode, Playlist } from '@shared/types'
+import type { AutoRefreshReport, FailoverMode, Playlist } from '@shared/types'
 import { invoke, messageOf } from '@renderer/lib/api'
 import { formatRelative } from '@renderer/lib/format'
 import { useAppStore } from '@renderer/store/useAppStore'
@@ -173,6 +173,11 @@ export function Settings({ onAddSource }: Props): JSX.Element {
       await invoke('playlists:update', {
         id,
         patch: {
+          // Left out when empty: nothing to store, and not a wish to clear it.
+          ...(patch.url.trim() ? { url: patch.url.trim() } : {}),
+          ...(patch.username.trim() ? { username: patch.username.trim() } : {}),
+          ...(patch.password ? { password: patch.password } : {}),
+          ...(patch.macAddress.trim() ? { macAddress: patch.macAddress.trim() } : {}),
           epgUrl: patch.epgUrl.trim() || null,
           epgOffsetMinutes: patch.epgOffsetMinutes,
           // Empty means "use the default", which the main process supplies —
@@ -190,9 +195,15 @@ export function Settings({ onAddSource }: Props): JSX.Element {
     }
   }
 
-  const pickFolder = async (key: keyof AppSettings): Promise<void> => {
-    const folder = await invoke('dialog:pickFolder')
-    if (folder) void updateSettings({ [key]: folder } as Partial<AppSettings>)
+  const pickFolder = async (key: 'ffmpegPath' | 'recordingsPath' | 'downloadsPath'): Promise<void> => {
+    try {
+      const updated = await invoke('settings:pickFolder', key)
+      if (!updated) return
+      useAppStore.setState({ settings: updated })
+      if (key === 'ffmpegPath') await useAppStore.getState().refreshCapabilities()
+    } catch (e) {
+      setError(messageOf(e))
+    }
   }
 
   return (
@@ -277,12 +288,12 @@ export function Settings({ onAddSource }: Props): JSX.Element {
 
               {editing === playlist.id && (
                 <SourceSettings
-                  key={`${playlist.id}:${playlist.epgUrl}:${playlist.userAgent}`}
+                  key={`${playlist.id}:${playlist.url}:${playlist.epgUrl}:${playlist.userAgent}`}
+                  playlist={playlist}
                   epgUrl={playlist.epgUrl ?? ''}
                   offset={playlist.epgOffsetMinutes}
                   userAgent={playlist.userAgent ?? ''}
                   referrer={playlist.referrer ?? ''}
-                  isXtream={playlist.kind === 'xtream'}
                   busy={busy === playlist.id}
                   onSave={(patch) => void saveSource(playlist.id, patch)}
                 />
@@ -872,6 +883,10 @@ export function Settings({ onAddSource }: Props): JSX.Element {
 }
 
 export interface SourcePatch {
+  url: string
+  username: string
+  password: string
+  macAddress: string
   epgUrl: string
   epgOffsetMinutes: number
   userAgent: string
@@ -879,12 +894,12 @@ export interface SourcePatch {
 }
 
 interface SourceSettingsProps {
+  playlist: Playlist
   epgUrl: string
   /** Minutes, as stored. Named apart from the patch field it becomes. */
   offset: number
   userAgent: string
   referrer: string
-  isXtream: boolean
   busy: boolean
   onSave: (patch: SourcePatch) => void
 }
@@ -900,14 +915,19 @@ interface SourceSettingsProps {
  * default, and this is the escape hatch when a provider wants a different one.
  */
 function SourceSettings({
+  playlist,
   epgUrl,
   offset,
   userAgent,
   referrer,
-  isXtream,
   busy,
   onSave
 }: SourceSettingsProps): JSX.Element {
+  const isXtream = playlist.kind === 'xtream'
+  const [address, setAddress] = useState(playlist.url)
+  const [username, setUsername] = useState(playlist.username ?? '')
+  const [password, setPassword] = useState('')
+  const [mac, setMac] = useState(playlist.macAddress ?? '')
   const [url, setUrl] = useState(epgUrl)
   const [minutes, setMinutes] = useState(offset)
   const [agent, setAgent] = useState(userAgent)
@@ -919,6 +939,73 @@ function SourceSettings({
       className="plcard"
       style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12, borderTop: 'none', marginBottom: 8 }}
     >
+      {/* A playlist opened from a file has no address to change. */}
+      {!playlist.filePath && (
+        <div className="field">
+          <label className="field__label" htmlFor={`address-${playlist.id}`}>
+            {t(
+              isXtream ? 'source.serverUrl' : playlist.kind === 'stalker' ? 'source.portalUrl' : 'source.playlistUrl'
+            )}
+          </label>
+          <input
+            id={`address-${playlist.id}`}
+            className="input"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            spellCheck={false}
+          />
+          <span className="field__hint">{t(playlist.kind === 'm3u' ? 'settings.addressBodyList' : 'settings.addressBody')}</span>
+        </div>
+      )}
+
+      {isXtream && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="field">
+            <label className="field__label" htmlFor={`username-${playlist.id}`}>
+              {t('settings.username')}
+            </label>
+            <input
+              id={`username-${playlist.id}`}
+              className="input"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor={`password-${playlist.id}`}>
+              {t('source.password')}
+            </label>
+            <input
+              id={`password-${playlist.id}`}
+              className="input"
+              type="password"
+              placeholder={t('settings.passwordUnchanged')}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="off"
+            />
+          </div>
+        </div>
+      )}
+
+      {playlist.kind === 'stalker' && (
+        <div className="field">
+          <label className="field__label" htmlFor={`mac-${playlist.id}`}>
+            {t('source.macAddress')}
+          </label>
+          <input
+            id={`mac-${playlist.id}`}
+            className="input"
+            value={mac}
+            onChange={(event) => setMac(event.target.value)}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </div>
+      )}
+
       <div className="field">
         <label className="field__label">{t('settings.xmltvUrl')}</label>
         <input
@@ -973,7 +1060,16 @@ function SourceSettings({
           <button
             className="btn btn--primary"
             onClick={() =>
-              onSave({ epgUrl: url, epgOffsetMinutes: minutes, userAgent: agent, referrer: refer })
+              onSave({
+                url: playlist.filePath ? '' : address,
+                username,
+                password,
+                macAddress: mac,
+                epgUrl: url,
+                epgOffsetMinutes: minutes,
+                userAgent: agent,
+                referrer: refer
+              })
             }
             disabled={busy}
           >

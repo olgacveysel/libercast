@@ -4,7 +4,8 @@
   "notes": [
     "externalId is the first 16 hex characters of the SHA-1 of the stream URL. It must be derived the same way everywhere: it is what a favourite is stored against, so a different rule loses every favourite the first time the other implementation syncs.",
     "A second entry with the same URL takes the SHA-1 of `url|title|position`, where `title` is the raw text after the comma on the #EXTINF line (not tvg-name) and `position` is the number of channels already accepted.",
-    "Categories come out sorted by name; channels keep the playlist's order."
+    "Categories come out sorted by name; channels keep the playlist's order.",
+    "The title starts at the first comma that is not inside double quotes. When a quote never closes, it is the first comma after the last quote."
   ],
   "cases": [
     {
@@ -506,6 +507,91 @@
             "logoUrl": null,
             "epgChannelId": null,
             "streamUrl": "http://p.invalid/live/1.ts",
+            "containerExtension": "ts",
+            "isAdult": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a comma inside a quoted name is part of the name",
+      "why": "Cutting at the first comma lost the category and left the rest of the attributes in the title.",
+      "args": [
+        "#EXTINF:-1 tvg-name=\"Harbour, Part 2\" tvg-logo=\"http://p.invalid/2.png\" group-title=\"Drama\",Harbour, Part 2\nhttp://p.invalid/movie/2.mkv\n"
+      ],
+      "expect": {
+        "kind": "live",
+        "categories": [
+          {
+            "externalId": "drama",
+            "name": "Drama"
+          }
+        ],
+        "channels": [
+          {
+            "externalId": "1dc2cd4f72dd84a3",
+            "name": "Harbour, Part 2",
+            "categoryExternalId": "drama",
+            "number": null,
+            "logoUrl": "http://p.invalid/2.png",
+            "epgChannelId": null,
+            "streamUrl": "http://p.invalid/movie/2.mkv",
+            "containerExtension": "mkv",
+            "isAdult": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "so is one inside a browser name",
+      "args": [
+        "#EXTINF:-1 http-user-agent=\"Agent (Engine, like Other) Browser/1.0\" group-title=\"News\",Vale News\nhttp://p.invalid/a.m3u8\n"
+      ],
+      "expect": {
+        "kind": "live",
+        "categories": [
+          {
+            "externalId": "news",
+            "name": "News"
+          }
+        ],
+        "channels": [
+          {
+            "externalId": "12a02b6ef1a750f7",
+            "name": "Vale News",
+            "categoryExternalId": "news",
+            "number": null,
+            "logoUrl": null,
+            "epgChannelId": null,
+            "streamUrl": "http://p.invalid/a.m3u8",
+            "containerExtension": "m3u8",
+            "isAdult": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a quote that never closes still gives up its title",
+      "args": [
+        "#EXTINF:-1 group-title=\"News\" tvg-name=\"Vale,Vale News\nhttp://p.invalid/b.ts\n"
+      ],
+      "expect": {
+        "kind": "live",
+        "categories": [
+          {
+            "externalId": "news",
+            "name": "News"
+          }
+        ],
+        "channels": [
+          {
+            "externalId": "062a6efc1eec01d0",
+            "name": "Vale News",
+            "categoryExternalId": "news",
+            "number": null,
+            "logoUrl": null,
+            "epgChannelId": null,
+            "streamUrl": "http://p.invalid/b.ts",
             "containerExtension": "ts",
             "isAdult": false
           }

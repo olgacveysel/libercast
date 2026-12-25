@@ -4,6 +4,7 @@ import { closeDb, getDb, guideWasCleared } from './db'
 import { getSettings } from './db/repo/settings'
 import { registerIpcHandlers } from './ipc'
 import { setFfmpegOverride } from './media/binaries'
+import { findEncoder } from './media/encoder'
 import { downloader } from './media/downloader'
 import { recorder } from './media/recorder'
 import { scheduler } from './media/scheduler'
@@ -156,6 +157,8 @@ function bootstrap(): void {
     // request never delays the application appearing.
     main.webContents.once('did-finish-load', () => {
       if (guideWasCleared()) void matchEverySource()
+      // Early, so the answer is there by the time a channel needs it.
+      void findEncoder()
 
       void checkOnLaunch()
         .then((update) => {

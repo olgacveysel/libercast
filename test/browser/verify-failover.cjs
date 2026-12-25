@@ -99,7 +99,7 @@ async function main() {
     width: 1400,
     height: 900,
     show: true,
-    webPreferences: { preload: join(__dirname, 'failover-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'failover-preload.cjs'), sandbox: true }
   })
 
   console.log('\nWhen the name is only similar')

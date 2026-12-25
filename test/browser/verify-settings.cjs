@@ -54,7 +54,7 @@ async function main() {
     width: 1500,
     height: 1000,
     show: true,
-    webPreferences: { preload: join(__dirname, '..', '..', 'out', 'preload', 'index.js'), sandbox: false }
+    webPreferences: { preload: join(__dirname, '..', '..', 'out', 'preload', 'index.js'), sandbox: true }
   })
   await window.loadFile(join(__dirname, '..', '..', 'out', 'renderer', 'index.html'))
   await settle(2200)
@@ -82,6 +82,41 @@ async function main() {
   )
   check('the first is marked as the one being read', now.active === 0, now.active)
   check('and nothing has been scrolled yet', now.scrollTop < 40, now.scrollTop)
+
+  /* A provider that hands out a new address or password, or a restored backup. */
+  console.log('\nChanging where a source comes from')
+  const openSource = () => read(`(() => {
+    const card = [...document.querySelectorAll('.plcard')].find((c) => c.querySelector('strong')?.textContent === 'Main panel')
+    ;[...card.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Edit…').click()
+  })()`)
+  await openSource()
+  await settle(600)
+  // Typed the way a person does: React only notices a change made through the
+  // element's own setter.
+  const type = (id, value) => read(`(() => {
+    const input = document.querySelector('[id^="${id}-"]')
+    if (!input) return false
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  const save = () => read(`[...document.querySelectorAll('.plcard .btn--primary')].find((b) => b.textContent.trim() === 'Save').click()`)
+  check('the address can be edited', await type('address', 'http://moved.invalid:8080/player_api.php'))
+  check('the stored password is not shown', (await read(`document.querySelector('[id^="password-"]').value`)) === '')
+  if (process.env.SHOT) require('node:fs').writeFileSync(process.env.SHOT, (await window.webContents.capturePage()).toPNG())
+  await save()
+  await settle(700)
+  let source = backend.stored('Main panel')
+  check('the new address is stored, tidied', source.url === 'http://moved.invalid:8080', source)
+  check('a password left empty is kept', source.password === 'before' && source.username === 'joe', source)
+
+  await openSource()
+  await settle(600)
+  await type('password', 'after')
+  await save()
+  await settle(700)
+  source = backend.stored('Main panel')
+  check('and one that was typed replaces it', source.password === 'after', source.password)
 
   /* The point of the whole thing: reach a section near the bottom. */
   const target = now.sections.length - 2

@@ -35,6 +35,24 @@ check('basic auth is removed', redact(basic) === 'http://***:***@panel.example.c
 const twoBasic = `${basic} and http://ann:hunter2@other.example.com/x.m3u`
 check('both sets of basic auth go', !redact(twoBasic).includes('hunter2'), redact(twoBasic))
 
+console.log('\nEvery shape a login comes in')
+for (const [shape, address] of [
+  ['the short one most M3U lists use', 'http://p.example.com:8080/joe/s3cr3t/4711'],
+  ['with an ending', 'http://p.example.com/joe/s3cr3t/4711.mkv'],
+  ['under a folder', 'https://p.example.com/hls/joe/s3cr3t/4711.m3u8'],
+  ['a playlist address', 'http://p.example.com/playlist/joe/s3cr3t/m3u_plus'],
+  ['ending in the password', 'http://p.example.com/get/joe/s3cr3t'],
+  ['short parameter names', 'http://p.example.com/stream?user=joe&pass=s3cr3t'],
+  ['another protocol', 'rtmp://p.example.com/app/joe/s3cr3t'],
+  ['inside quotes', "Error opening input file 'http://p.example.com/joe/s3cr3t/4711.ts'."],
+  ['as ffmpeg words it', 'URL http://p.example.com/joe/s3cr3t/seg?token=s3cr3t is not in allowed_segment_extensions']
+] as const) {
+  check(shape, !/joe|s3cr3t/.test(redact(address)), redact(address))
+}
+check('the host and the stream number stay', redact('http://p.example.com/joe/s3cr3t/4711.ts') === 'http://p.example.com/***/***/4711.ts', redact('http://p.example.com/joe/s3cr3t/4711.ts'))
+check('text without an address is left alone', redact('tile 2 detached to its own window: 16/9, 50%') === 'tile 2 detached to its own window: 16/9, 50%')
+check('a file path is left alone', redact('recording 3 to C:\\Users\\V\\Videos\\a.ts') === 'recording 3 to C:\\Users\\V\\Videos\\a.ts')
+
 console.log('\nPlay tokens')
 
 // A portal's play URL carries one, and it is logged on every open. The

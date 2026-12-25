@@ -6,6 +6,29 @@
  * can be asserted in tests without launching anything.
  */
 
+import { redact } from '@main/util/http'
+
+/**
+ * What turns a picture the player cannot decode into one it can.
+ *
+ * Some channels have to be re-encoded for as long as they play. A graphics card
+ * does that at a fraction of what it costs the processor, where there is one
+ * that can; and the processor always can.
+ */
+export interface Encoder {
+  /** As ffmpeg calls it. */
+  name: string
+  /** For the log, the statistics and the diagnostics report. */
+  label: string
+  args: string[]
+}
+
+export const PROCESSOR: Encoder = {
+  name: 'libx264',
+  label: 'the processor',
+  args: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-g', '50']
+}
+
 export interface StreamCodecs {
   video: string | null
   audio: string | null
@@ -113,6 +136,8 @@ export interface TrackSelection {
    * what the zeroing is there to absorb.
    */
   absoluteTimestamps?: boolean
+  /** What re-encodes the picture, when it has to be. The processor by default. */
+  encoder?: Encoder
 }
 
 /**
@@ -160,6 +185,35 @@ export function rejectOption(stderr: string): string | null {
   return name
 }
 
+/**
+ * Whether an address is an HLS list, where that has been found out.
+ *
+ * It matters for one option. ffmpeg 7.1 began refusing lists whose segments do
+ * not end in `.ts` or the like, and providers hand out `/hls/abc123` or
+ * `seg.php?token=…` as a matter of course. The option that turns this off
+ * belongs to the HLS reader alone, and naming it for any other stream is an
+ * error that ends playback — so it is sent for lists, and only for lists.
+ */
+const lists = new Map<string, boolean>()
+
+const address = (url: string): string => url.split(/[?#]/)[0]!
+
+function isList(url: string): boolean {
+  return lists.get(address(url)) ?? /\.m3u8?$/i.test(address(url))
+}
+
+/** Learns from a refusal what the address really is. True when it is worth another try. */
+export function learnFromRefusal(url: string, stderr: string): boolean {
+  const answer = /not in allowed_(?:segment_)?extensions/i.test(stderr)
+    ? true
+    : /option extension_picky not found/i.test(stderr)
+      ? false
+      : null
+  if (answer === null || isList(url) === answer) return false
+  lists.set(address(url), answer)
+  return true
+}
+
 /** Everything that may be dropped. The User-Agent is not among them. */
 const TUNING_OPTIONS = [
   'reconnect',
@@ -203,6 +257,7 @@ export function httpFlags(url: string, options: InputOptions): string[] {
     // Microseconds. Stops a silently stalled socket from hanging forever.
     ['rw_timeout', '20000000']
   ]
+  if (isList(url)) tuning.push(['extension_picky', '0'])
 
   for (const [name, value] of tuning) {
     if (!rejected.has(name)) base.push(`-${name}`, value)
@@ -276,8 +331,7 @@ export function buildStreamArgs(
   // Tolerate a missing audio stream — radio channels have none.
   args.push('-map', `0:a:${audioIndex}?`)
 
-  args.push('-c:v', videoCopy ? 'copy' : 'libx264')
-  if (!videoCopy) args.push('-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-g', '50')
+  args.push(...(videoCopy ? ['-c:v', 'copy'] : (options.encoder ?? PROCESSOR).args))
 
   // Broadcast pictures are often sent as two interleaved halves, which show as
   // stripes on anything that moves. The picture is being rebuilt anyway, so
@@ -447,9 +501,5 @@ export function buildProbeArgs(url: string, options: InputOptions = {}): string[
 
 /** Strips credentials from an argument list before it reaches a log. */
 export function redactArgs(args: string[]): string[] {
-  return args.map((arg) =>
-    /^https?:/i.test(arg)
-      ? arg.replace(/\/\/[^/]+\/(live|movie|series)\/[^/]+\/[^/]+\//i, '//***/$1/***/***/')
-      : arg
-  )
+  return args.map(redact)
 }

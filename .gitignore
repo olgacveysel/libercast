@@ -28,3 +28,6 @@ resources/bin/
 
 # Screenshots from tools/walkthrough
 tools/walkthrough/shots/
+
+# ffmpeg, from tools/fetch-ffmpeg.mjs
+vendor/

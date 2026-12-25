@@ -1,11 +1,10 @@
 /**
  * Choosing an ffmpeg that can do the job, not one that can say its version.
  *
- * The bundled static build crashes on Linux systems with a newer C library
- * than its own: on any hostname, and on a broadcast stream that names its
- * channel. It passed the old check, was chosen over a system ffmpeg that
- * worked, and no live channel could be opened. The tests that would have said
- * so printed SKIP.
+ * An earlier bundled build crashed on newer Linux systems, on any hostname and
+ * on a broadcast stream that names its channel. It passed a check that only
+ * asked for its version, was chosen over a system ffmpeg that worked, and no
+ * live channel could be opened.
  */
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -53,22 +52,11 @@ if (process.platform !== 'linux') {
   check('one that crashes reading a broadcast stream is passed over',
     chosenFrom(pretend('case "$*" in *pipe:0*) kill -SEGV $$;; esac; exit 0')) !== 'configured folder')
 
-  /*
-   * The bundled build must not even be tried when the system has one. Trying
-   * it crashes it, and Ubuntu reports that to the user as LiberCast closing.
-   */
   setFfmpegOverride(null)
-  const path = process.env.PATH
-  process.env.PATH = pretend('exit 0')
-  resetBinaryCache()
-  const preferred = binaries().source
-  process.env.PATH = path
-  check('the system ffmpeg is taken before the bundled one', preferred.ffmpeg === 'system PATH', preferred)
-  check('and so is its ffprobe', preferred.ffprobe === 'system PATH', preferred)
-
   resetBinaryCache()
   const { ffmpeg, source } = binaries()
   console.log(`  this system uses: ${source.ffmpeg} (${ffmpeg ?? 'none'})`)
+  check('the bundled one is used, for both', source.ffmpeg === 'bundled' && source.ffprobe === 'bundled', source)
   check('whatever is used here survives a hostname',
     ffmpeg !== null && !crashes(ffmpeg, ['-v', 'quiet', '-i', 'http://localhost:1/']), ffmpeg)
 }

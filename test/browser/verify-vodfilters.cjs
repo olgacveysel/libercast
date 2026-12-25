@@ -65,7 +65,7 @@ async function main() {
     width: 1400,
     height: 900,
     show: true,
-    webPreferences: { preload: join(__dirname, 'vodfilters-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'vodfilters-preload.cjs'), sandbox: true }
   })
 
   console.log('\nA source that carries ratings and years')

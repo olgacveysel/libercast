@@ -2,6 +2,7 @@ import type { EpgGuideChannel, EpgRefreshResult, Playlist } from '@shared/types'
 import * as epgRepo from '@main/db/repo/epg'
 import { getPlaylist } from '@main/db/repo/playlists'
 import { createLogger } from '@main/util/logger'
+import { runInSteps } from '@main/util/steps'
 import { xtreamClientFor } from './index'
 import { matchGuides } from './guideMatching'
 import { loadXmltv } from './xmltv'
@@ -73,7 +74,7 @@ export async function refreshEpg(playlistId: number): Promise<EpgRefreshResult> 
     })
   } catch (error) {
     // Put it back the way it was: drop the half-written new set, keep the old.
-    epgRepo.dropProgramsAfter(playlistId, watermark)
+    await runInSteps(epgRepo.dropProgramsAfter(playlistId, watermark))
     log.error('EPG refresh failed; the previous guide has been kept', error)
     throw error
   }
@@ -86,16 +87,16 @@ export async function refreshEpg(playlistId: number): Promise<EpgRefreshResult> 
    * delete a working guide and replace it with nothing.
    */
   if (stored === 0 && watermark > 0) {
-    epgRepo.dropProgramsAfter(playlistId, watermark)
+    await runInSteps(epgRepo.dropProgramsAfter(playlistId, watermark))
     throw new Error(
       'The guide downloaded but contained no programmes. The previous guide has been kept.'
     )
   }
 
   // The new set is in and is worth having, so the old one goes.
-  epgRepo.dropProgramsUpTo(playlistId, watermark)
+  await runInSteps(epgRepo.dropProgramsUpTo(playlistId, watermark))
 
-  epgRepo.prunePrograms(keepAfter)
+  await runInSteps(epgRepo.prunePrograms(keepAfter))
   epgRepo.replaceGuideChannels(playlistId, guideChannels)
 
   // Matching by name runs on every refresh: the feed's channel list changes,

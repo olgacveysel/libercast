@@ -10,34 +10,27 @@ LiberCast cannot play most IPTV streams without ffmpeg: the browser engine it
 is built on cannot demux MPEG-TS, so every stream is remuxed on the way
 through. ffmpeg also does the recording and the downloads.
 
-The binaries are fetched at install time by the
-[`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static) and
-[`ffprobe-static`](https://github.com/joshwnj/node-ffprobe-static) npm
-packages. The wrapper packages are MIT; **the ffmpeg and ffprobe executables
-they download are not.** `ffmpeg-static` declares
-`GPL-3.0-or-later`, and the licence text shipped beside the binary is the GNU
-GPL version 3.
+The binaries are built by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
+and fetched by `tools/fetch-ffmpeg.mjs`, which names one build and refuses
+anything whose checksum differs. They are under the GNU GPL, version 3 or later.
 
 This matters when you hand the installer to someone else. Distributing a
 GPL-3 binary is allowed, and it does not change LiberCast's own licence, but it
 does put two obligations on whoever distributes it:
 
 1. **The licence text must accompany the distribution.** It does: the full GPL
-   is installed as `licenses/ffmpeg-GPL-3.0.txt`, and the build manifest of the
-   exact binary — its version and the libraries compiled into it — as
-   `licenses/ffmpeg-build.txt`.
+   is installed as `licenses/ffmpeg-GPL-3.0.txt`, and which build this is, with
+   links to its source and build scripts, is in `resources/ffmpeg/BUILD.txt`.
 2. **The corresponding source must be available.** ffmpeg's source for any
    version is at <https://ffmpeg.org/download.html> and
-   <https://git.ffmpeg.org/ffmpeg.git>; the exact build and the script that
-   produced it are on the `ffmpeg-static` releases page linked above. Anyone
+   <https://git.ffmpeg.org/ffmpeg.git>; the exact revision and the scripts that
+   built it are linked from `BUILD.txt`. Anyone
    who received a LiberCast installer from the author can also request that
    source from the author directly.
 
-If you would rather distribute nothing under the GPL, LiberCast already looks
-for `ffmpeg` and `ffprobe` on the system `PATH` before falling back to the
-bundled copies — so a build with those two packages removed from
-`package.json` still works for anyone who installs ffmpeg themselves. That
-trade is discussed in `docs/BETA-TESTING.md`.
+If you would rather distribute nothing under the GPL, remove the `extraResources`
+entries from `electron-builder.yml` and the check in `tools/after-pack.cjs`.
+LiberCast then uses the `ffmpeg` and `ffprobe` it finds on the system `PATH`.
 
 ## Everything else
 

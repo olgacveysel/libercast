@@ -101,7 +101,8 @@ local file with no provider connection at all.
 content everywhere at once, with an idle auto-lock.
 
 **Backup and restore** — sources, favorites, watch history and positions to a
-single file. Provider passwords are opt-in and force encryption.
+single file. Logins are opt-in and force encryption; without them, addresses that
+contain one are left out too.
 
 **Shell** — frameless custom chrome, a Ctrl+K search across everything, a home
 screen built around resuming, dark/light themes, accent colors, interface
@@ -134,8 +135,8 @@ package, and ships only the Node-API prebuild for the target platform. The
 application loads that prebuild; nothing ever loads what `node-gyp` produced.
 
 So `npm run setup` skips install scripts, and then runs back the one that
-actually matters: `ffmpeg-static` downloads its binary in a `postinstall`, and
-without it the player starts and then cannot decode anything.
+actually matters: `tools/fetch-ffmpeg.mjs` downloads ffmpeg and checks it against
+a known checksum. Without it the player starts and then cannot decode anything.
 
 CI runs plain `npm ci` and always has. GitHub's runners ship compilers, so it
 succeeds there — it simply wastes a couple of minutes building something
@@ -221,11 +222,10 @@ MPEG-2 video) is re-encoded, so the common case costs almost no CPU.
 
 **A binary that starts is not a binary that works.** ffmpeg is resolved from a
 configured folder, then the bundled copy, then `PATH`, and each candidate has to
-survive a `-version` run before it is accepted. On Linux `PATH` comes before the
-bundled copy, and a candidate also has to look up a hostname and read a broadcast
-stream: the bundled static build crashes on both wherever the system's C library
-is newer than its own. The `.deb` asks for the system ffmpeg. On Windows antivirus
-quarantine is the usual cause of a refusal. When nothing works the UI says
+survive a `-version` run before it is accepted. On Linux it also has to look up a
+hostname and read a broadcast stream, because an earlier bundled build crashed on
+both. On Windows antivirus quarantine is the usual cause of a refusal. When
+nothing works the UI says
 so and points at the setting, rather than showing a black screen.
 
 **One ffmpeg carries the subtitles too.** Selecting a text subtitle adds a
@@ -236,6 +236,13 @@ subtitles with a separate ffmpeg would fight the video stream for it. Cues are
 read from that pipe and pushed into a `TextTrack` as they arrive, rather than
 loaded through a `<track src>`, because the WebVTT is still growing while the
 film plays; a `<track>` would show nothing until the whole file had been read.
+
+**An M3U list does not say what is a film.** Every entry looks like a channel,
+so a list with 58,000 episodes in it used to fill Live TV with them. Films and
+episodes are now recognised by their address, their file type and their name,
+and shows are put together from "S01E02". When in doubt an entry stays a
+channel: a film among the channels can still be played, but a channel filed as a
+film would lose its guide.
 
 **The guide matches by name when ids fail.** A channel only shows programmes if
 its `tvg-id` appears in the XMLTV feed, and providers get this wrong constantly
@@ -363,11 +370,10 @@ the source is synced.
 
 ## Third-party binaries
 
-ffmpeg and ffprobe are fetched at install time by `ffmpeg-static` and
-`ffprobe-static` and are invoked as separate executables — they are not linked
-into this application. They carry their own licenses (LGPL or GPL depending on
-the build). If you redistribute a packaged build, check which one you are
-shipping and comply accordingly.
+ffmpeg and ffprobe are fetched at install time by `tools/fetch-ffmpeg.mjs` and
+are invoked as separate executables — they are not linked into this application.
+They are under the GPL, version 3 or later; see `THIRD-PARTY-NOTICES.md` for what
+that asks of anyone who redistributes a packaged build.
 
 ## Legal
 

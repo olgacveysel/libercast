@@ -14,15 +14,23 @@
 import { app } from 'electron'
 import { registerIpcHandlers } from '@main/ipc'
 import { getDb } from '@main/db'
-import { createPlaylist, markSynced } from '@main/db/repo/playlists'
+import { createPlaylist, listPlaylists, markSynced } from '@main/db/repo/playlists'
+import { getPassword, setPassword } from '@main/secure/credentials'
 import { importCatalog } from '@main/db/repo/import'
+
+/** What is stored for a source, which is what an edit has to have changed. */
+export function stored(name: string): { url?: string; username?: string | null; password: string | null } {
+  const source = listPlaylists().find((playlist) => playlist.name === name)
+  return { url: source?.url, username: source?.username, password: source ? getPassword(source.id) : null }
+}
 
 /** Opens a scratch database, fills it, and serves it over the real IPC. */
 export function start(userDataDir: string): void {
   app.setPath('userData', userDataDir)
   getDb()
 
-  const panel = createPlaylist({ name: 'Main panel', kind: 'xtream', url: 'http://panel.invalid' })
+  const panel = createPlaylist({ name: 'Main panel', kind: 'xtream', url: 'http://panel.invalid', username: 'joe' })
+  setPassword(panel.id, 'before')
   const list = createPlaylist({ name: 'Backup list', kind: 'm3u', url: 'http://list.invalid/pl.m3u' })
 
   const channels = (source: number, count: number) =>

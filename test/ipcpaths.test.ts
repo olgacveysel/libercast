@@ -76,6 +76,19 @@ try {
 }
 check('a patch with no paths in it passes', untouched)
 
+const settable = (patch: Record<string, unknown>): boolean => {
+  try {
+    checkPathSettings(patch)
+    return true
+  } catch {
+    return false
+  }
+}
+check('the interface cannot name a program to run', !settable({ ffmpegPath: '/usr/bin/ffmpeg' }))
+check('nor one on a network share', !settable({ ffmpegPath: '\\\\host\\share\\ffmpeg.exe' }))
+check('nor a folder to write into', !settable({ recordingsPath: '/tmp' }))
+check('but it can clear one', settable({ ffmpegPath: null }))
+
 console.log('\nEvery setting that becomes a file or a process')
 
 /*

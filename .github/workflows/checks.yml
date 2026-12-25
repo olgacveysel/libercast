@@ -19,6 +19,10 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
+# Nothing here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   checks:
     name: Suite, types and harnesses
@@ -26,15 +30,16 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       # 24 because that is what Electron 44 bundles — the application's own
       # runtime — so the build toolchain and the thing being built agree.
       # 20 went end-of-life in April 2026 and stops getting security fixes;
       # 24 is supported into 2028.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
+          check-latest: true
           cache: npm
 
       # Chromium's own dependencies. ubuntu-latest carries most of them, but

@@ -24,7 +24,7 @@ await build({
   format: 'cjs',
   outfile: bundle,
   alias: { '@main': join(root, 'src/main'), '@shared': join(root, 'src/shared') },
-  external: ['electron', 'better-sqlite3', 'ffmpeg-static', 'ffprobe-static'],
+  external: ['electron', 'better-sqlite3'],
   logLevel: 'error'
 })
 

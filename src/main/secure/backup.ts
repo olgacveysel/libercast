@@ -35,6 +35,8 @@ interface BackupPlaylist {
   folder?: string | null
   /** Present only when the user asked to include credentials. */
   password?: string
+  /** Set when an address was cut short because it held a login. */
+  addressRemoved?: boolean
 }
 
 /**
@@ -141,6 +143,36 @@ export function isEncrypted(parsed: unknown): parsed is Envelope {
 /* Export                                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Whether an address can be written down by somebody who asked for a backup
+ * without logins in it.
+ *
+ * An M3U or guide address often *is* the login: `get.php?username=…&password=…`,
+ * `/playlist/<user>/<password>/m3u_plus`, or a short link that stands for one.
+ * Only an address that plainly names a public file passes; for the rest,
+ * asking for it again after a restore is the smaller mistake.
+ */
+export function isPublicAddress(value: string): boolean {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  if (url.username || url.password || url.search || url.hash) return false
+  if (/\/(?:playlist|live|movie|series|get|epg|xmltv|hls)\/[^/]+\/[^/]+(?:\/|$)/i.test(url.pathname)) return false
+  return /\.(?:m3u8?|xml|xmltv)(?:\.gz)?$/i.test(url.pathname)
+}
+
+/** The host alone, so the source can still be recognised after a restore. */
+function hostOnly(value: string): string {
+  try {
+    return new URL(value).origin
+  } catch {
+    return ''
+  }
+}
+
 export function buildPayload(includeCredentials: boolean): BackupPayload {
   const db = getDb()
 
@@ -174,6 +206,15 @@ export function buildPayload(includeCredentials: boolean): BackupPayload {
     if (includeCredentials) {
       const password = getPassword(Number(row.id))
       if (password) entry.password = password
+    } else {
+      // An Xtream address is only a server; the login is kept elsewhere.
+      if (entry.kind === 'm3u' && entry.url && !isPublicAddress(entry.url)) {
+        entry.url = hostOnly(entry.url)
+        entry.addressRemoved = true
+      }
+      if (entry.epgUrl && !isPublicAddress(entry.epgUrl)) entry.epgUrl = null
+      // On a portal the MAC address is the whole of the login.
+      entry.macAddress = null
     }
 
     return entry
@@ -385,7 +426,7 @@ export async function importBackup(options: RestoreOptions): Promise<RestoreSumm
 
       if (playlist.password) {
         setPassword(id, playlist.password)
-      } else if (playlist.kind === 'xtream' && !getPassword(id)) {
+      } else if (playlist.kind === 'xtream' ? !getPassword(id) : !existing && (playlist.addressRemoved || (playlist.kind === 'stalker' && !playlist.macAddress))) {
         summary.needCredentials.push(playlist.name)
       }
     }

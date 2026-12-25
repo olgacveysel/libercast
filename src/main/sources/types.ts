@@ -46,6 +46,8 @@ export interface ParsedChannel {
    * Absent for every other kind of source.
    */
   episodeNumbers?: number[]
+  /** A show's episodes, when the listing already has them in full (M3U). */
+  episodes?: ParsedEpisode[]
 }
 
 export interface ParsedCatalog {
@@ -77,6 +79,8 @@ export interface ParsedEpisode {
   durationSecs: number | null
   containerExtension: string | null
   stillUrl: string | null
+  /** Where it plays from, for sources that cannot build the address. */
+  streamUrl?: string | null
 }
 
 /**

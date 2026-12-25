@@ -49,7 +49,7 @@ async function main() {
   mkdirSync(OUT, { recursive: true })
   const window = new BrowserWindow({
     width: 1600, height: 1000, show: true,
-    webPreferences: { preload: join(__dirname, 'bridge.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'bridge.cjs'), sandbox: true }
   })
   await window.loadFile(join(__dirname, '..', '..', 'out', 'renderer', 'index.html'))
   await settle(2000)

@@ -399,7 +399,7 @@ export const en = {
   'settings.accentSwatch': 'Accent {color}',
   'settings.playback': 'Playback',
   'settings.hwAccel': 'Hardware acceleration',
-  'settings.hwAccelBody': 'Uses the GPU to decode video. Turn off only if playback tears or crashes.',
+  'settings.hwAccelBody': 'Uses the graphics card to decode video, and to re-encode channels that cannot be played as they are. Turn off only if playback tears or crashes.',
   'settings.tvNav': 'Navigate with a remote',
   'settings.tvNavBody': 'For using LiberCast on a television. The arrow keys move between things on screen instead of scrolling, and whatever is selected is clearly marked. The player gives up the arrow keys and uses a remote’s own volume and playback buttons instead. Takes effect after a restart.',
   'settings.streamInfo': 'Show stream info',
@@ -420,6 +420,9 @@ export const en = {
   'settings.clear': 'Clear',
   'settings.concurrentDownloads': 'Simultaneous downloads',
   'settings.concurrentDownloadsBody': 'Each download holds a connection to your provider. Most accounts allow very few, so more than one can stop playback working.',
+  'settings.addressBody': 'Change this when your provider gives you a new one. Favorites and history stay.',
+  'settings.addressBodyList': 'Change this when your provider gives you a new one, then sync. If the addresses of the channels change too, favorites from this list are lost.',
+  'settings.passwordUnchanged': 'Leave empty to keep it',
   'settings.xmltvUrl': 'XMLTV URL',
   'settings.xmltvUrlHint': "Leave empty to use the provider's own guide",
   'settings.xmltvBody': 'Plain XML or gzip. Overrides the provider guide when set.',
@@ -708,7 +711,7 @@ export const en = {
   /* Backup and restore */
   'backup.includePasswords': 'Include provider passwords',
   'backup.includePasswordsBody':
-  'Off by default. Turning it on requires a passphrase, and the whole backup is then encrypted with it.',
+  'Off by default. Without it, addresses that contain a login and portal MAC addresses are left out as well. Turning it on requires a passphrase, and the whole backup is then encrypted with it.',
   'backup.create': 'Create a backup',
   'backup.createBody': 'Sources, favorites, watch history and positions, and your settings.',
   'backup.passphraseRequired': 'Passphrase (required)',
@@ -735,7 +738,7 @@ export const en = {
   'Restored {playlists} source, {favorites} favorites, {progress} watch positions.',
   'backup.restoredMany':
   'Restored {playlists} sources, {favorites} favorites, {progress} watch positions.',
-  'backup.reenterPassword': 'Re-enter the password for:',
+  'backup.reenterPassword': 'Enter the address or login again under Settings, Sources:',
   'backup.syncToReattach': 'Sync each source to reattach anything that did not match yet.',
 
   /* Account panel */

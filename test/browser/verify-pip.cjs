@@ -76,7 +76,7 @@ async function main() {
     width: 1400,
     height: 900,
     show: true,
-    webPreferences: { preload: join(__dirname, 'pip-preload.cjs'), sandbox: false }
+    webPreferences: { preload: join(__dirname, 'pip-preload.cjs'), sandbox: true }
   })
 
   await window.loadFile(join(__dirname, '..', '..', 'out', 'renderer', 'index.html'), {
