@@ -33,6 +33,17 @@ const settle = (ms = 700) => new Promise((r) => setTimeout(r, ms))
 const nav = (label) => `[...document.querySelectorAll('.navitem')]
   .find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click()`
 
+/** What of the player is actually on screen, and how much of it is picture. */
+const drawn = () => `(() => {
+  const shown = (s) => Boolean(document.querySelector(s)?.getClientRects().length)
+  const box = (s) => document.querySelector(s).getBoundingClientRect().height
+  return {
+    stats: shown('.live .stats'),
+    bar: shown('.live .player__bar'),
+    picture: Math.round((box('.live .player__video') / box('.live .player')) * 100)
+  }
+})()`
+
 const state = () => `(() => {
   const live = document.querySelector('.live')
   const video = document.querySelector('.live .player__video')
@@ -79,6 +90,8 @@ async function main() {
   check('it is playing', now.playing === true && now.time > 0, now)
   check('and drawn as the full screen', now.full === true, now.classes)
   check('with no corner chrome', now.bar === false, now)
+  let seen = await read(window, drawn())
+  check('with its statistics and its controls', seen.stats && seen.bar, seen)
   const opensAfterStart = now.opens
   check('one stream was opened', opensAfterStart === 1, now.opens)
 
@@ -90,6 +103,13 @@ async function main() {
 
   check('the player follows as a corner window', now.mini === true, now.classes)
   check('the corner window names the channel', now.name === 'Alto Sports 2', now.name)
+  seen = await read(window, drawn())
+  check('it leaves the statistics behind', seen.stats === false, seen)
+  check('and the controls', seen.bar === false, seen)
+  check('so all of it is picture', seen.picture === 100, seen)
+  if (process.env.SHOT) {
+    require('node:fs').writeFileSync(process.env.SHOT, (await window.webContents.capturePage()).toPNG())
+  }
   // The point of the whole exercise.
   check('the same video is still playing', now.playing === true, now)
   check('and its clock moved on rather than restarting',
@@ -102,6 +122,8 @@ async function main() {
   await settle(1200)
   const back = await read(window, state())
   check('the corner window returns to Live TV', back.full === true, back.classes)
+  seen = await read(window, drawn())
+  check('with the statistics and the controls again', seen.stats && seen.bar, seen)
   check('still without reopening anything', back.opens === opensAfterStart, back.opens)
   check('and still playing', back.playing === true, back)
 

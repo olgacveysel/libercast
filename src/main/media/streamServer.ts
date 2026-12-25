@@ -419,7 +419,10 @@ export class StreamServer {
     // ffprobe failed. Find out what the provider is actually sending, because
     // "Invalid data found when processing input" describes the bytes and not
     // the reason, and the reason is what the user can act on.
-    const check = await inspectStream(spec.url, options)
+    const check = await inspectStream(spec.url, {
+      ...options,
+      accountInUse: spec.playlistId != null && connections.heldBy(spec.playlistId).length > 0
+    })
 
     if (check.ok) {
       // The URL serves media but ffprobe could not read it — a truncated or

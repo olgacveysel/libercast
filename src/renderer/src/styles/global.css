@@ -663,8 +663,10 @@ select {
 */
 .live--mini .player__overlay,
 .live--mini .switched,
-.live--mini .streamstats,
-.live--mini .replaybar {
+.live--mini .stats,
+.live--mini .replaybar,
+.live--mini .player__bar,
+.live--mini .player > .notice {
   display: none;
 }
 

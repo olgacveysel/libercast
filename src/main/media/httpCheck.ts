@@ -118,6 +118,8 @@ export function describeBody(head: Buffer): string | null {
 export interface CheckOptions {
   userAgent?: string | null
   referrer?: string | null
+  /** Whether this app already has something open on the same account. */
+  accountInUse?: boolean
 }
 
 /**
@@ -202,9 +204,14 @@ export async function inspectStream(url: string, options: CheckOptions = {}): Pr
         contentType,
         finalUrl,
         container: null,
-        reason:
-          'The provider accepted the request but sent no data. That usually means its ' +
-          'connection limit is reached — close anything else that is playing and try again.',
+        // "Close anything else that is playing" is advice only for somebody
+        // who has something else playing. A channel that is off the air
+        // answers in exactly the same way.
+        reason: options.accountInUse
+          ? 'The provider accepted the request but sent no data. That usually means its ' +
+            'connection limit is reached — close anything else that is playing and try again.'
+          : 'The provider accepted the request but sent no data. The channel is probably off ' +
+            'the air at the moment, or the account is in use on another device. Try again in a minute.',
         // Not definitive: a busy panel answers this way for a stream that is
         // perfectly fine a second later, so this must never be the last word.
         definitive: false

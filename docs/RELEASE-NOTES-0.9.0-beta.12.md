@@ -37,6 +37,11 @@ Windows, an outdated ffmpeg and ffprobe, all with known security problems.
 
 - **Names with a comma in an M3U list are read correctly.** The first part used
   to be cut off, and the entry lost its category.
+- The small player in the corner shows only the picture. The statistics and the
+  controls used to cover most of it.
+- A recording that was stopped early shows the time it really ended.
+- When a channel sends no data and nothing else is playing, the message no longer
+  asks you to close something.
 - One broken character in a guide no longer cancels the whole guide refresh.
 
 ## Good to know

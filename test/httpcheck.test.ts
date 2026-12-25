@@ -210,9 +210,15 @@ async function main(): Promise<void> {
   const empty = await inspectStream(`${base}/limit.mkv`)
   check('an empty 200 is rejected', !empty.ok, empty)
   check(
-    'an empty 200 is explained as a connection limit',
-    (empty.reason ?? '').includes('connection limit'),
+    'with nothing else open, nobody is told to close something',
+    !(empty.reason ?? '').includes('close anything') && (empty.reason ?? '').includes('off the air'),
     empty.reason
+  )
+  const crowded = await inspectStream(`${base}/limit.mkv`, { accountInUse: true })
+  check(
+    'with something else open, it is explained as a connection limit',
+    (crowded.reason ?? '').includes('connection limit'),
+    crowded.reason
   )
   // The difference that matters: a busy provider must not stop the app from
   // trying, and must not send it hunting through other extensions.

@@ -21,6 +21,11 @@ const STATUS_LABEL: Record<RecordingStatus, TranslationKey> = {
   cancelled: 'common.cancelled'
 }
 
+/** A recording stopped by hand ended then, not at the time it was planned to. */
+function endOf(recording: Recording): number {
+  return recording.status === 'completed' && recording.finishedAt !== null ? recording.finishedAt : recording.endsAt
+}
+
 export function Library({ capabilities, onOpenSettings }: Props): JSX.Element {
   const t = useT()
   const [tab, setTab] = useState<'recordings' | 'downloads' | 'reminders'>('recordings')
@@ -160,7 +165,7 @@ export function Library({ capabilities, onOpenSettings }: Props): JSX.Element {
                 <strong>{recording.title}</strong>
                 <span>
                   {recording.channelName} · {formatDate(recording.startsAt)}{' '}
-                  {formatTime(recording.startsAt)}–{formatTime(recording.endsAt)}
+                  {formatTime(recording.startsAt)}–{formatTime(endOf(recording))}
                   {recording.bytes > 0 && ` · ${formatSize(recording.bytes)}`}
                 </span>
                 {recording.error && <span style={{ color: 'var(--danger)' }}>{recording.error}</span>}
