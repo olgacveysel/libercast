@@ -23,6 +23,13 @@ function check(label, condition, detail) {
 const read = (w, script) => w.webContents.executeJavaScript(script)
 const settle = () => new Promise((r) => setTimeout(r, 600))
 
+/** The bar is one line of text. The rest of the window belongs to the page. */
+const heights = () => `(() => {
+  const height = (selector) => Math.round(document.querySelector(selector)?.getBoundingClientRect().height ?? 0)
+  return { bar: height('.updatebar'), page: height('.app-body'), window: innerHeight }
+})()`
+const slim = (h) => h.bar > 0 && h.bar < 60 && h.page > h.window * 0.8
+
 const state = () => `({
   prompt: Boolean(document.querySelector('.updatebar--ask')),
   banner: Boolean(document.querySelector('.updatebar:not(.updatebar--ask)')),
@@ -52,6 +59,9 @@ async function main() {
   let now = await read(window, state())
   check('a fresh install asks the question', now.prompt === true, now)
   check('and shows no banner yet', now.banner === false, now)
+
+  let size = await read(window, heights())
+  check('the question takes one line, not a share of the window', slim(size), size)
 
   // The whole point of the prompt: until it is answered, nothing has been
   // asked of GitHub. The preload records every channel the renderer invoked.
@@ -86,6 +96,8 @@ async function main() {
   })
   now = await read(window, state())
   check('a newer version is announced', now.banner === true, now)
+  size = await read(window, heights())
+  check('on one line as well', slim(size), size)
   check('the banner names the version', now.bannerText.includes('9.9.9'), now.bannerText)
   check('and links to the release', now.link.startsWith('https://github.com/'), now.link)
   check('the question is not asked alongside it', now.prompt === false, now)

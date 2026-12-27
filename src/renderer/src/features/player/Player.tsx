@@ -320,146 +320,150 @@ export function Player({
           )}
 
           <div className="player__bar">
-            {onStepChannel && (
-              <div className="stepper">
-                <button
-                  className="btn btn--ghost"
-                  onClick={() => onStepChannel(-1)}
-                  title={`${t('player.previousChannel')} (Page Up)`}
-                  aria-label={t('player.previousChannel')}
-                >
-                  <IconPrevious size={16} />
-                </button>
-                <button
-                  className="btn btn--ghost"
-                  onClick={() => onStepChannel(1)}
-                  title={`${t('player.nextChannel')} (Page Down)`}
-                  aria-label={t('player.nextChannel')}
-                >
-                  <IconNext size={16} />
-                </button>
-              </div>
-            )}
-
-            <button
-              className={`chanrow__fav ${channel.favorite ? 'chanrow__fav--on' : ''}`}
-              style={{ opacity: 1 }}
-              onClick={() => onToggleFavorite(channel)}
-              aria-label={t(channel.favorite ? 'live.removeFavorite' : 'live.addFavorite')}
-            >
-              <IconStar size={17} filled={channel.favorite} />
-            </button>
-
-            {/* The now-playing line is the natural place to ask "and after
-                this?", so it opens the channel's own schedule. */}
-            <button
-              className="player__meta player__meta--button"
-              onClick={() => setShowSchedule(true)}
-              title={t('player.whatElseIsOn')}
-            >
-              <strong>{channel.name}</strong>
-              {channel.now ? (
-                <>
-                  <span>
-                    {formatTime(channel.now.startsAt)}–{formatTime(channel.now.endsAt)} · {channel.now.title}
-                  </span>
-                  <div className="progressbar">
-                    <div
-                      className="progressbar__fill"
-                      style={{ width: `${programProgress(channel.now.startsAt, channel.now.endsAt) * 100}%` }}
-                    />
-                  </div>
-                </>
-              ) : (
-                <span>
-                  {state.pipeline
-                    ? t('player.streamLine', { pipeline: state.pipeline })
-                    : t('player.noGuideData')}
-                </span>
+            <div className="player__now">
+              {onStepChannel && (
+                <div className="stepper">
+                  <button
+                    className="btn btn--ghost"
+                    onClick={() => onStepChannel(-1)}
+                    title={`${t('player.previousChannel')} (Page Up)`}
+                    aria-label={t('player.previousChannel')}
+                  >
+                    <IconPrevious size={16} />
+                  </button>
+                  <button
+                    className="btn btn--ghost"
+                    onClick={() => onStepChannel(1)}
+                    title={`${t('player.nextChannel')} (Page Down)`}
+                    aria-label={t('player.nextChannel')}
+                  >
+                    <IconNext size={16} />
+                  </button>
+                </div>
               )}
-            </button>
 
-            {state.status === 'playing' && <span className="badge badge--live">{t('player.live')}</span>}
-
-            <TrackMenu
-              label={t('player.audio')}
-              icon={<IconAudio size={16} />}
-              tracks={state.tracks.audio}
-              selected={state.audioTrack}
-              onSelect={(index) => index !== null && setAudioTrack(index)}
-              note={t('player.audioNote')}
-            />
-
-            <TrackMenu
-              label={t('player.subtitles')}
-              icon={<IconSubtitles size={16} />}
-              tracks={state.tracks.subtitle}
-              selected={state.subtitleTrack}
-              allowNone
-              onSelect={setSubtitleTrack}
-              externalLabel={externalSubtitle?.label ?? null}
-              onOpenFile={() => void openSubtitleFile()}
-              onSearch={() => setSearchingSubtitles(true)}
-              onClearExternal={() => setExternalSubtitle(null)}
-              offsetSecs={subtitleOffset}
-              onOffsetChange={setSubtitleOffset}
-              note={t('player.subtitlesNote')}
-            />
-
-            <SleepMenu />
-
-            <button
-              className={`btn ${recordingId !== null ? 'btn--rec' : 'btn--ghost'}`}
-              onClick={() => void toggleRecording()}
-              disabled={ffmpegMissing}
-              title={ffmpegMissing ? t('guide.needsFfmpeg') : undefined}
-            >
-              <IconRecord size={15} filled={recordingId !== null} />
-              {t(recordingId !== null ? 'library.stop' : 'player.record')}
-            </button>
-
-            <div className="volume">
               <button
-                className="btn btn--ghost"
-                style={{ padding: 4 }}
-                onClick={() => void updateSettings({ muted: !settings.muted })}
-                aria-label={t(settings.muted ? 'player.unmute' : 'player.mute')}
+                className={`chanrow__fav ${channel.favorite ? 'chanrow__fav--on' : ''}`}
+                style={{ opacity: 1 }}
+                onClick={() => onToggleFavorite(channel)}
+                aria-label={t(channel.favorite ? 'live.removeFavorite' : 'live.addFavorite')}
               >
-                <IconVolume size={17} muted={settings.muted} />
+                <IconStar size={17} filled={channel.favorite} />
               </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={settings.muted ? 0 : settings.volume}
-                onChange={(event) => void updateSettings({ volume: Number(event.target.value), muted: false })}
-                aria-label={t('player.volume')}
-              />
+
+              {/* The now-playing line is the natural place to ask "and after
+                  this?", so it opens the channel's own schedule. */}
+              <button
+                className="player__meta player__meta--button"
+                onClick={() => setShowSchedule(true)}
+                title={t('player.whatElseIsOn')}
+              >
+                <strong>{channel.name}</strong>
+                {channel.now ? (
+                  <>
+                    <span>
+                      {formatTime(channel.now.startsAt)}–{formatTime(channel.now.endsAt)} · {channel.now.title}
+                    </span>
+                    <div className="progressbar">
+                      <div
+                        className="progressbar__fill"
+                        style={{ width: `${programProgress(channel.now.startsAt, channel.now.endsAt) * 100}%` }}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <span>
+                    {state.pipeline
+                      ? t('player.streamLine', { pipeline: state.pipeline })
+                      : t('player.noGuideData')}
+                  </span>
+                )}
+              </button>
+
+              {state.status === 'playing' && <span className="badge badge--live">{t('player.live')}</span>}
             </div>
 
-            <PictureFitMenu />
+            <div className="player__controls">
+              <TrackMenu
+                label={t('player.audio')}
+                icon={<IconAudio size={16} />}
+                tracks={state.tracks.audio}
+                selected={state.audioTrack}
+                onSelect={(index) => index !== null && setAudioTrack(index)}
+                note={t('player.audioNote')}
+              />
 
-            {/*
-              Absent rather than disabled where the runtime does not offer it:
-              a control that is always there and never works is worse than one
-              that is not there.
-            */}
-            {pip.supported && (
+              <TrackMenu
+                label={t('player.subtitles')}
+                icon={<IconSubtitles size={16} />}
+                tracks={state.tracks.subtitle}
+                selected={state.subtitleTrack}
+                allowNone
+                onSelect={setSubtitleTrack}
+                externalLabel={externalSubtitle?.label ?? null}
+                onOpenFile={() => void openSubtitleFile()}
+                onSearch={() => setSearchingSubtitles(true)}
+                onClearExternal={() => setExternalSubtitle(null)}
+                offsetSecs={subtitleOffset}
+                onOffsetChange={setSubtitleOffset}
+                note={t('player.subtitlesNote')}
+              />
+
+              <SleepMenu />
+
               <button
-                className={`btn btn--ghost ${pip.active ? 'btn--on' : ''}`}
-                style={{ padding: 6 }}
-                onClick={() => void pip.toggle()}
-                aria-label={t(pip.active ? 'player.pipExit' : 'player.pip')}
-                aria-pressed={pip.active}
+                className={`btn ${recordingId !== null ? 'btn--rec' : 'btn--ghost'}`}
+                onClick={() => void toggleRecording()}
+                disabled={ffmpegMissing}
+                title={ffmpegMissing ? t('guide.needsFfmpeg') : undefined}
               >
-                <IconPictureInPicture size={17} active={pip.active} />
+                <IconRecord size={15} filled={recordingId !== null} />
+                {t(recordingId !== null ? 'library.stop' : 'player.record')}
               </button>
-            )}
 
-            <button className="btn btn--ghost" style={{ padding: 6 }} onClick={toggleFullscreen} aria-label={t('player.fullscreen')}>
-              <IconFullscreen size={17} />
-            </button>
+              <div className="volume">
+                <button
+                  className="btn btn--ghost"
+                  style={{ padding: 4 }}
+                  onClick={() => void updateSettings({ muted: !settings.muted })}
+                  aria-label={t(settings.muted ? 'player.unmute' : 'player.mute')}
+                >
+                  <IconVolume size={17} muted={settings.muted} />
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={settings.muted ? 0 : settings.volume}
+                  onChange={(event) => void updateSettings({ volume: Number(event.target.value), muted: false })}
+                  aria-label={t('player.volume')}
+                />
+              </div>
+
+              <PictureFitMenu />
+
+              {/*
+                Absent rather than disabled where the runtime does not offer it:
+                a control that is always there and never works is worse than one
+                that is not there.
+              */}
+              {pip.supported && (
+                <button
+                  className={`btn btn--ghost ${pip.active ? 'btn--on' : ''}`}
+                  style={{ padding: 6 }}
+                  onClick={() => void pip.toggle()}
+                  aria-label={t(pip.active ? 'player.pipExit' : 'player.pip')}
+                  aria-pressed={pip.active}
+                >
+                  <IconPictureInPicture size={17} active={pip.active} />
+                </button>
+              )}
+
+              <button className="btn btn--ghost" style={{ padding: 6 }} onClick={toggleFullscreen} aria-label={t('player.fullscreen')}>
+                <IconFullscreen size={17} />
+              </button>
+            </div>
           </div>
         </>
       )}

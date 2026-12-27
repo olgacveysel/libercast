@@ -5,6 +5,17 @@ A free, open-source IPTV player for Windows and Linux. Built with Electron, Reac
 LiberCast is **player-only software**. It ships no channels, playlists or subscriptions —
 you connect your own provider.
 
+![Live TV: categories, channels and a football match playing](docs/screenshots/live.webp)
+
+| | |
+|---|---|
+| **Home** ![Home, with films to continue and favourite channels](docs/screenshots/home.webp) | **Guide** ![The programme guide as a timeline](docs/screenshots/guide.webp) |
+| **Movies** ![A grid of film posters](docs/screenshots/movies.webp) | **Series** ![A series with its seasons and episodes](docs/screenshots/series.webp) |
+| **Multi-view** ![Four channels playing at once](docs/screenshots/multiview.webp) | **Library** ![Recordings: running, planned and finished](docs/screenshots/library.webp) |
+
+There is a [light theme](docs/screenshots/light.webp) too. Every channel, film and
+programme in these pictures is invented.
+
 ---
 
 ## Status

@@ -104,6 +104,10 @@ select {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Where two of them meet. White unless it is told otherwise. */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.12);
   border: 3px solid transparent;
@@ -120,9 +124,18 @@ select {
 /* ------------------------------------------------------------------ */
 
 .app {
-  display: grid;
-  grid-template-rows: var(--titlebar-h) 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100%;
+}
+.app > * {
+  flex: none;
+}
+
+/* Whatever the title bar and the update bar leave. As grid rows, the update bar
+   took the row meant for the page and grew with the window. */
+.app > .app-body {
+  flex: 1;
 }
 
 .app-body {
@@ -141,6 +154,7 @@ select {
 
 .titlebar {
   display: flex;
+  height: var(--titlebar-h);
   align-items: center;
   gap: 10px;
   padding-left: 14px;
@@ -882,6 +896,7 @@ select {
 }
 
 .chanrow__logo {
+  position: relative;
   width: 38px;
   height: 30px;
   flex-shrink: 0;
@@ -891,9 +906,16 @@ select {
   place-items: center;
   overflow: hidden;
 }
-.chanrow__logo img {
-  max-width: 100%;
-  max-height: 100%;
+/* Placed rather than laid out: as a grid item the picture decided how tall its
+   own row was, and a square logo was cut off at the bottom of a wide box. */
+.chanrow__logo img,
+.mvpick__logo img,
+.palette__logo img,
+.matchrow__logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 .chanrow__logo span {
@@ -968,6 +990,12 @@ select {
   color: var(--accent);
 }
 
+/* Often a <span>, inside a button. An inline element ignores its height and
+   its width, and the bar looks empty however far along the programme is. */
+.progressbar,
+.progressbar__fill {
+  display: block;
+}
 .progressbar {
   height: 2px;
   border-radius: 2px;
@@ -1021,14 +1049,32 @@ select {
   max-width: 460px;
 }
 
+/* What is on, and the controls. Side by side where there is room for both, and
+   the controls on a second line where there is not. */
 .player__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   padding: 10px 14px;
   background: var(--bg-raised);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+.player__now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.player__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-left: auto;
 }
 
 .player__meta {
@@ -1171,6 +1217,10 @@ select {
   white-space: nowrap;
 }
 .player__meta span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11.5px;
   color: var(--text-dim);
 }
@@ -1762,7 +1812,8 @@ select {
   background: linear-gradient(0deg, var(--bg-base) 4%, transparent 75%),
     linear-gradient(90deg, var(--bg-base) 0%, transparent 55%);
 }
-.sheet__hero > * {
+/* Not the backdrop: it is behind the rest, and `relative` left it no height. */
+.sheet__hero > :not(.sheet__backdrop) {
   position: relative;
   z-index: 1;
 }
@@ -2885,6 +2936,7 @@ kbd {
 }
 
 .mvpick__logo {
+  position: relative;
   width: 34px;
   height: 26px;
   flex-shrink: 0;
@@ -2893,11 +2945,6 @@ kbd {
   display: grid;
   place-items: center;
   overflow: hidden;
-}
-.mvpick__logo img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
 }
 .mvpick__logo span {
   font-size: 10px;
@@ -3017,6 +3064,7 @@ kbd {
 }
 
 .palette__logo {
+  position: relative;
   width: 30px;
   height: 22px;
   border-radius: 4px;
@@ -3024,11 +3072,6 @@ kbd {
   display: grid;
   place-items: center;
   overflow: hidden;
-}
-.palette__logo img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
 }
 .palette__logo span {
   font-size: 9.5px;
@@ -3173,8 +3216,11 @@ kbd {
   border-color: var(--accent);
 }
 .tile__art img {
-  max-width: 78%;
-  max-height: 72%;
+  position: absolute;
+  top: 14%;
+  left: 11%;
+  width: 78%;
+  height: 72%;
   object-fit: contain;
 }
 
@@ -3362,6 +3408,7 @@ kbd {
 }
 
 .matchrow__logo {
+  position: relative;
   width: 38px;
   height: 30px;
   flex-shrink: 0;
@@ -3370,11 +3417,6 @@ kbd {
   display: grid;
   place-items: center;
   overflow: hidden;
-}
-.matchrow__logo img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
 }
 .matchrow__logo span {
   font-size: 10.5px;
